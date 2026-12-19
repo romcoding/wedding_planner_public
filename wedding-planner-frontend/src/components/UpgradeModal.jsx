@@ -1,4 +1,5 @@
 import { X, Zap, Crown, Check, ArrowRight } from 'lucide-react'
+import { AI_ENABLED } from '../config/edition'
 import { useNavigate } from 'react-router-dom'
 import { usePricing } from '../hooks/usePricing'
 
@@ -43,7 +44,7 @@ export default function UpgradeModal({ isOpen, onClose, reason, currentPlan = 'f
           color: 'text-amber-600 bg-amber-50',
           features: [
             'Unlimited guests, tasks & RSVPs',
-            'Full Wedi planning assistant',
+            ...(AI_ENABLED ? ['Full Wedi planning assistant'] : []),
             'Custom slug + branded portal',
             'Exports & advanced budget',
           ],

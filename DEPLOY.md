@@ -449,3 +449,37 @@ See **"Migrations — run order 003 → 004 → 005"** at the top of this guide.
 databases get everything from `schema.sql` (idempotent — `CREATE TABLE IF NOT
 EXISTS`); existing databases apply the ordered `--remote` migrations. The deploy
 workflow does **not** run migrations.
+
+---
+
+## Wedi template edition (Vercel, wedi.alpmind.tech)
+
+The same frontend code builds two editions, chosen by `VITE_EDITION` at build time:
+
+| Edition | Where | What it shows |
+|---------|-------|---------------|
+| `full` (default) | Cloudflare Workers, `wedding-planner-frontend.workers.dev` | Everything, including the Wedi assistant and AI website drafting |
+| `template` | Vercel project `wedi`, `wedi.alpmind.tech` | All planning tools, no assistant, no AI drafting, Wedi branding |
+
+`src/config/edition.js` holds the switch; `vite.config.js` (`editionHtml`) rebrands the
+HTML head for the template edition. Both editions use the same backend and accounts.
+
+**Vercel project settings** (root directory `wedding-planner-frontend`, framework Vite):
+
+| Variable | Value |
+|----------|-------|
+| `VITE_EDITION` | `template` |
+| `VITE_PRODUCT_NAME` | `Wedi` |
+| `VITE_SITE_URL` | `https://wedi.alpmind.tech` |
+| `VITE_API_URL` | `/api` (same-origin; `vercel.json` proxies `/api/*` to the API worker) |
+| `VITE_PUBLIC_SITE_BASE_URL` | `https://wedding-planner-api.romanhess1994.workers.dev` |
+
+**Known trade-off of the `/api` proxy:** the API worker sees Vercel's IP instead of the
+visitor's, so per-IP rate limits (login, register, RSVP) are shared by everyone using
+the template edition. Fine at low traffic. To switch to direct calls: deploy the backend
+with `https://wedi.alpmind.tech` in the CORS allow-list (already added in `main.py`, or set
+`CORS_EXTRA_ORIGINS`), then set `VITE_API_URL` on Vercel to the API worker URL and redeploy.
+
+**Backend variables worth updating once the template edition is the front door:**
+`FRONTEND_URL=https://wedi.alpmind.tech` (email links and Stripe return URLs) and
+`WEDI_LANDING_URL=https://wedi.alpmind.tech` (the "Made with Wedi" link on couple sites).

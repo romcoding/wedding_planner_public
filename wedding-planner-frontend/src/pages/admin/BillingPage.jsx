@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { AI_ENABLED } from '../../config/edition'
 import { useSearchParams } from 'react-router-dom'
 import { CreditCard, Check, Zap, Crown, Heart, ExternalLink, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { useWedding } from '../../contexts/WeddingContext'
@@ -21,7 +22,7 @@ const PLAN_META = [
       'Guest portal',
       'RSVP management',
     ],
-    missing: ["Wedi's planning tools", 'Custom URL slug', 'Unlimited guests'],
+    missing: [...(AI_ENABLED ? ["Wedi's planning tools"] : []), 'Custom URL slug', 'Unlimited guests'],
   },
   {
     id: 'premium',
@@ -32,7 +33,7 @@ const PLAN_META = [
     highlight: true,
     features: [
       'Unlimited guests, tasks, RSVPs',
-      'Full Wedi planning assistant',
+      ...(AI_ENABLED ? ['Full Wedi planning assistant'] : []),
       'Custom slug + branded portal',
       'Exports & advanced budget',
       'Priority support',

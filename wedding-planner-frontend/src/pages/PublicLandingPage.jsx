@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { ASSISTANT_NAME } from '../lib/brand'
+import { AI_ENABLED, SHORT_NAME } from '../config/edition'
+
+// Real, consented quotes only (name, wedding month, written permission on file).
+// The section stays hidden while this list is empty.
+const TESTIMONIALS = []
 import { usePricing } from '../hooks/usePricing'
 import {
   Heart,
@@ -405,7 +410,7 @@ export default function PublicLandingPage() {
       <nav className="max-w-6xl mx-auto px-6 py-6 flex items-center justify-between relative z-10">
         <Link to="/" className="flex items-center gap-2 font-semibold" style={{ color: PALETTE.secondary }}>
           <Heart className="w-5 h-5" style={{ color: PALETTE.primary, fill: PALETTE.primary }} />
-          <span style={{ fontFamily: '"Playfair Display", Georgia, serif', fontSize: '20px' }}>Wedding OS</span>
+          <span style={{ fontFamily: '"Playfair Display", Georgia, serif', fontSize: '20px' }}>{SHORT_NAME}</span>
         </Link>
         <div className="flex items-center gap-2 sm:gap-4 text-sm">
           <Link to="/demo" className="hidden sm:inline-block hover:underline" style={{ color: PALETTE.secondary }}>
@@ -458,7 +463,7 @@ export default function PublicLandingPage() {
             </p>
             <HeroCTAs />
             <p className="mt-6 text-sm" style={{ color: '#7a7264' }}>
-              Join 500+ couples planning their perfect day.
+              Free to start. No credit card required.
             </p>
           </Reveal>
 
@@ -504,7 +509,9 @@ export default function PublicLandingPage() {
           <PainCard
             icon={<ListChecks className="w-5 h-5" />}
             title="Task overload"
-            desc="Your personal planning checklist, powered by Wedi. Never miss a detail."
+            desc={AI_ENABLED
+              ? 'Your personal planning checklist, powered by Wedi. Never miss a detail.'
+              : 'A personal planning checklist with due dates. Never miss a detail.'}
             delay={240}
           />
         </div>
@@ -528,6 +535,7 @@ export default function PublicLandingPage() {
             ]}
             mockup={<DashboardMockup />}
           />
+          {AI_ENABLED ? (
           <FeatureRow
             flip
             badge={`✦ Planning with ${ASSISTANT_NAME}`}
@@ -541,13 +549,14 @@ export default function PublicLandingPage() {
             ]}
             mockup={<AIPanelMockup />}
           />
+          ) : null}
           <FeatureRow
             badge="Beautiful Guest Portal"
             title="A page your guests will actually want to open."
             description="Each wedding gets a polished public portal — story, schedule, travel info, RSVP, and registry. Mobile-first by default."
             bullets={[
               'Custom slug (yourname-and-partner-2026)',
-              `Smart content builder with ${ASSISTANT_NAME}`,
+              AI_ENABLED ? `Smart content builder with ${ASSISTANT_NAME}` : 'Section-by-section website builder',
               'Translations to English / German / French',
               'Mobile-first, accessible, and fast',
             ]}
@@ -596,7 +605,7 @@ export default function PublicLandingPage() {
             ctaTo="/auth?tab=register"
             perks={[
               'Unlimited guests, tasks, RSVPs',
-              `Full ${ASSISTANT_NAME} planning assistant`,
+              ...(AI_ENABLED ? [`Full ${ASSISTANT_NAME} planning assistant`] : []),
               'Custom slug + branded portal',
               'Exports & advanced budget',
               'Priority support',
@@ -605,7 +614,8 @@ export default function PublicLandingPage() {
         </div>
       </section>
 
-      {/* ── 5. Testimonials ── */}
+      {/* ── 5. Testimonials (only real, consented quotes) ── */}
+      {TESTIMONIALS.length > 0 ? (
       <section className="max-w-6xl mx-auto px-6 py-20">
         <Reveal>
           <h2
@@ -616,18 +626,12 @@ export default function PublicLandingPage() {
           </h2>
         </Reveal>
         <div className="mt-10 grid md:grid-cols-2 gap-6">
-          <Testimonial
-            quote="We had 120 guests across three countries. The RSVP dashboard alone saved us weeks of WhatsApp back-and-forth."
-            name="Mia & Jonas"
-            date="Married, June 2025"
-          />
-          <Testimonial
-            quote="Wedi's suggestions felt thoughtful, not generic. Our planner now uses it too."
-            name="Sophie & Luca"
-            date="Married, September 2025"
-          />
+          {TESTIMONIALS.map((t) => (
+            <Testimonial key={t.name} quote={t.quote} name={t.name} date={t.date} />
+          ))}
         </div>
       </section>
+      ) : null}
 
       {/* ── 6. Final CTA ── */}
       <section
@@ -661,7 +665,7 @@ export default function PublicLandingPage() {
           <div>
             <div className="flex items-center gap-2 font-semibold" style={{ color: PALETTE.secondary }}>
               <Heart className="w-4 h-4" style={{ color: PALETTE.primary, fill: PALETTE.primary }} />
-              <span style={{ fontFamily: '"Playfair Display", Georgia, serif', fontSize: '18px' }}>Wedding OS</span>
+              <span style={{ fontFamily: '"Playfair Display", Georgia, serif', fontSize: '18px' }}>{SHORT_NAME}</span>
             </div>
             <p className="mt-2" style={{ color: '#7a7264' }}>
               Planning, beautifully organised.

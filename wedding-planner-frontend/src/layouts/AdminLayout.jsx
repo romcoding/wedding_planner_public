@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useWedding } from '../contexts/WeddingContext'
 import AIPanel from '../components/AIPanel'
 import { ASSISTANT_NAME } from '../lib/brand'
+import { AI_ENABLED } from '../config/edition'
 import { hasFeature, FEATURE_MIN_PLAN, PLAN_ORDER, PLAN_NAMES } from '../lib/planFeatures'
 import {
   Users,
@@ -148,7 +149,8 @@ export default function AdminLayout() {
             )}
           </div>
 
-          {/* AI Assistant Button */}
+          {/* AI Assistant Button (full edition only) */}
+          {AI_ENABLED && (
           <div className="px-4 pt-3">
             <button
               onClick={() => { setAiPanelOpen(true); setSidebarOpen(false) }}
@@ -161,6 +163,7 @@ export default function AdminLayout() {
               )}
             </button>
           </div>
+          )}
 
           <nav className="flex-1 p-4 space-y-1 overflow-y-auto mt-1">
             {navItems.map((item) => {
@@ -246,7 +249,7 @@ export default function AdminLayout() {
       </div>
 
       {/* AI Side Panel */}
-      <AIPanel isOpen={aiPanelOpen} onClose={() => setAiPanelOpen(false)} />
+      {AI_ENABLED && <AIPanel isOpen={aiPanelOpen} onClose={() => setAiPanelOpen(false)} />}
     </div>
   )
 }
