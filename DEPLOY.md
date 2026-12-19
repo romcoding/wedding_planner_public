@@ -464,7 +464,10 @@ The same frontend code builds two editions, chosen by `VITE_EDITION` at build ti
 `src/config/edition.js` holds the switch; `vite.config.js` (`editionHtml`) rebrands the
 HTML head for the template edition. Both editions use the same backend and accounts.
 
-**Vercel project settings** (root directory `wedding-planner-frontend`, framework Vite):
+**Build settings** live in `wedding-planner-frontend/.env.wedi` (committed, not secret) and
+are used by `npm run build:wedi` (`vite build --mode wedi`). Vercel project `wedi`: root
+directory `wedding-planner-frontend`, framework Vite, build command `npm run build:wedi`,
+output `dist`, "include files outside the root directory" on (the theme check reads `../shared`).
 
 | Variable | Value |
 |----------|-------|

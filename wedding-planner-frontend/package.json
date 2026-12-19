@@ -8,6 +8,7 @@
     "dev": "vite",
     "check:themes": "node ../scripts/check-themes.mjs",
     "build": "npm run check:themes && vite build && vite build --config vite.moodboard.config.js",
+    "build:wedi": "npm run check:themes && vite build --mode wedi && vite build --config vite.moodboard.config.js --mode wedi",
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy",
