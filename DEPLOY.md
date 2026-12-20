@@ -476,6 +476,20 @@ output `dist`, "include files outside the root directory" on (the theme check re
 | `VITE_SITE_URL` | `https://wedi.alpmind.tech` |
 | `VITE_API_URL` | `/api` (same-origin; `vercel.json` proxies `/api/*` to the API worker) |
 | `VITE_PUBLIC_SITE_BASE_URL` | `https://wedding-planner-api.romanhess1994.workers.dev` |
+| `VITE_SENTRY_DSN` | Sentry project `alpmind-labs/wedi-frontend` (EU) |
+| `VITE_SENTRY_ENVIRONMENT` | `wedi` |
+| `VITE_POSTHOG_KEY` | PostHog project key (EU cloud) |
+| `VITE_POSTHOG_HOST` | `https://eu.i.posthog.com` |
+
+**Telemetry** (`src/lib/telemetry.js`) is off unless `VITE_SENTRY_DSN` / `VITE_POSTHOG_KEY`
+are set, so the full edition is unchanged. Both SDKs load lazily in their own chunks.
+PostHog runs cookieless (memory persistence) with autocapture, heatmaps, recordings and
+surveys off; only pageviews and these named events are sent: `signed_up`,
+`checkout_started`, `paywall_viewed`. Sentry sends errors and 10% of traces with
+`sendDefaultPii` off and no session replay. Every URL goes through
+`src/lib/privacy-url.js` first, which drops query strings and masks RSVP tokens, invitation
+tracking tokens and wedding slugs. Keep the privacy page in step with any change here.
+Uptime: Sentry checks `/api/health` and the app every 5 minutes.
 
 **Known trade-off of the `/api` proxy:** the API worker sees Vercel's IP instead of the
 visitor's, so per-IP rate limits (login, register, RSVP) are shared by everyone using

@@ -5,6 +5,7 @@ import { CreditCard, Check, Zap, Crown, Heart, ExternalLink, Loader2, AlertCircl
 import { useWedding } from '../../contexts/WeddingContext'
 import { usePricing } from '../../hooks/usePricing'
 import api from '../../lib/api'
+import { track } from '../../lib/telemetry'
 
 // Plan metadata only — all amounts/period come from pricing.js (the single
 // source of truth) so the displayed currency always matches what Stripe charges.
@@ -94,6 +95,7 @@ export default function BillingPage() {
     setError('')
     try {
       // Charge in the currency we displayed → no currency mismatch.
+      track('checkout_started', { plan: planId, currency })
       const res = await api.post('/billing/create-checkout-session', { plan: planId, currency })
       window.location.href = res.data.checkout_url
     } catch (e) {

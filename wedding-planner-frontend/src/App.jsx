@@ -5,6 +5,7 @@ import { GuestAuthProvider, useGuestAuth } from './contexts/GuestAuthContext'
 import { WeddingProvider } from './contexts/WeddingContext'
 import { LanguageProvider } from './contexts/LanguageContext'
 import { trackRouteChange } from './utils/analytics'
+import { trackPageview } from './lib/telemetry'
 import { ROUTES } from './lib/routes'
 import AdminLayout from './layouts/AdminLayout'
 import GuestLayout from './layouts/GuestLayout'
@@ -124,6 +125,7 @@ function AppRoutes() {
 
   useEffect(() => {
     trackRouteChange(location.pathname, document.title)
+    trackPageview()
   }, [location.pathname])
 
   if (loading) {

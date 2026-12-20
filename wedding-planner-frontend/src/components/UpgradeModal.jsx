@@ -2,6 +2,8 @@ import { X, Zap, Crown, Check, ArrowRight } from 'lucide-react'
 import { AI_ENABLED } from '../config/edition'
 import { useNavigate } from 'react-router-dom'
 import { usePricing } from '../hooks/usePricing'
+import { useEffect } from 'react'
+import { track } from '../lib/telemetry'
 
 /**
  * UpgradeModal — shown when a user hits a plan limit.
@@ -16,6 +18,10 @@ import { usePricing } from '../hooks/usePricing'
 export default function UpgradeModal({ isOpen, onClose, reason, currentPlan = 'free', suggestPlan = 'premium' }) {
   const navigate = useNavigate()
   const { pricing, format } = usePricing()
+
+  useEffect(() => {
+    if (isOpen) track('paywall_viewed', { current_plan: currentPlan, suggested_plan: suggestPlan })
+  }, [isOpen, currentPlan, suggestPlan])
 
   if (!isOpen) return null
 
