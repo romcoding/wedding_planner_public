@@ -12,6 +12,7 @@
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy",
+    "deploy:wedi": "npm run build:wedi && wrangler deploy --config wrangler.wedi.jsonc",
     "test": "vitest",
     "test:run": "vitest run"
   },

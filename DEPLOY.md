@@ -464,17 +464,21 @@ The same frontend code builds two editions, chosen by `VITE_EDITION` at build ti
 `src/config/edition.js` holds the switch; `vite.config.js` (`editionHtml`) rebrands the
 HTML head for the template edition. Both editions use the same backend and accounts.
 
-**Build settings** live in `wedding-planner-frontend/.env.wedi` (committed, not secret) and
-are used by `npm run build:wedi` (`vite build --mode wedi`). Vercel project `wedi`: root
-directory `wedding-planner-frontend`, framework Vite, build command `npm run build:wedi`,
-output `dist`, "include files outside the root directory" on (the theme check reads `../shared`).
+**Hosting:** a second Cloudflare Worker, `wedi` (`wrangler.wedi.jsonc`), deployed by the same
+GitHub workflow right after the main frontend (`npm run deploy:wedi`), at
+`https://wedi.romanhess1994.workers.dev`. It calls the API worker directly; the backend allows
+the origin via CORS. **Build settings** live in `wedding-planner-frontend/.env.wedi` (committed,
+not secret) and are used by `npm run build:wedi` (`vite build --mode wedi`).
+
+`vercel.json` is kept for an optional Vercel deploy (root `wedding-planner-frontend`, build
+`npm run build:wedi`, output `dist`, include files outside the root directory).
 
 | Variable | Value |
 |----------|-------|
 | `VITE_EDITION` | `template` |
 | `VITE_PRODUCT_NAME` | `Wedi` |
-| `VITE_SITE_URL` | `https://wedi.alpmind.tech` |
-| `VITE_API_URL` | `/api` (same-origin; `vercel.json` proxies `/api/*` to the API worker) |
+| `VITE_SITE_URL` | `https://wedi.romanhess1994.workers.dev` (switch to `https://wedi.alpmind.tech` once that domain points at the Worker) |
+| `VITE_API_URL` | `https://wedding-planner-api.romanhess1994.workers.dev/api` (direct; per-visitor rate limits) |
 | `VITE_PUBLIC_SITE_BASE_URL` | `https://wedding-planner-api.romanhess1994.workers.dev` |
 | `VITE_SENTRY_DSN` | Sentry project `alpmind-labs/wedi-frontend` (EU) |
 | `VITE_SENTRY_ENVIRONMENT` | `wedi` |
@@ -489,13 +493,12 @@ surveys off; only pageviews and these named events are sent: `signed_up`,
 `sendDefaultPii` off and no session replay. Every URL goes through
 `src/lib/privacy-url.js` first, which drops query strings and masks RSVP tokens, invitation
 tracking tokens and wedding slugs. Keep the privacy page in step with any change here.
-Uptime: Sentry checks `/api/health` and the app every 5 minutes.
+Uptime: Sentry checks `/api/health`, the main app and the Wedi Worker every 5 minutes. The live AI
+edition also reports errors to Sentry (environment `wedding-os`; the deploy workflow adds the DSN
+to `.env.production`), without PostHog.
 
-**Known trade-off of the `/api` proxy:** the API worker sees Vercel's IP instead of the
-visitor's, so per-IP rate limits (login, register, RSVP) are shared by everyone using
-the template edition. Fine at low traffic. To switch to direct calls: deploy the backend
-with `https://wedi.alpmind.tech` in the CORS allow-list (already added in `main.py`, or set
-`CORS_EXTRA_ORIGINS`), then set `VITE_API_URL` on Vercel to the API worker URL and redeploy.
+**Only if you host it on Vercel instead:** set `VITE_API_URL=/api` so `vercel.json` proxies the API;
+the API worker then sees Vercel's IP, so per-IP rate limits are shared by all visitors.
 
 **Backend variables worth updating once the template edition is the front door:**
 `FRONTEND_URL=https://wedi.alpmind.tech` (email links and Stripe return URLs) and
