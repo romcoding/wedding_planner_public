@@ -165,6 +165,10 @@ app = FastAPI(title="Wedding Planner API", version="2.0.0")
 
 _allowed_origins = [
     "https://wedding-planner-frontend.romanhess1994.workers.dev",
+    # Wedi template edition (no AI): Cloudflare Worker "wedi", and the custom
+    # domain it should get later.
+    "https://wedi.romanhess1994.workers.dev",
+    "https://wedi.alpmind.tech",
     "http://localhost:5173",
     "http://localhost:3000",
     "http://localhost:8000",

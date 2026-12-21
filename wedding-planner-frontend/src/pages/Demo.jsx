@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PRODUCT_NAME } from '../config/edition'
 import { Link } from 'react-router-dom'
 import {
   Users,
@@ -173,7 +174,7 @@ export default function DemoPage() {
       <header className="max-w-6xl mx-auto px-6 pt-12">
         <Link to="/" className="inline-flex items-center gap-2 text-sm mb-6" style={{ color: PALETTE.secondary }}>
           <Heart className="w-4 h-4" style={{ color: PALETTE.primary, fill: PALETTE.primary }} />
-          Back to AI Wedding OS
+          Back to {PRODUCT_NAME}
         </Link>
         <h1
           className="text-4xl sm:text-5xl"

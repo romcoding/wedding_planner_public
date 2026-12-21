@@ -89,6 +89,7 @@ jobs:
           echo "subdomain=$SUB" >> $GITHUB_OUTPUT
           echo "backend_url=https://wedding-planner-api.${SUB}.workers.dev" >> $GITHUB_OUTPUT
           echo "frontend_url=https://wedding-planner-frontend.${SUB}.workers.dev" >> $GITHUB_OUTPUT
+          echo "wedi_url=https://wedi.${SUB}.workers.dev" >> $GITHUB_OUTPUT
 
       # ── Backend ────────────────────────────────────────────────
       - name: Install backend deps
@@ -117,8 +118,12 @@ jobs:
       # ── Frontend ───────────────────────────────────────────────
       - name: Write .env.production
         working-directory: wedding-planner-frontend
+        # Sentry DSN is public by design (browser key, send-only). PostHog stays
+        # off for the full edition until it has a privacy page.
         run: |
           echo "VITE_API_URL=${{ steps.subdomain.outputs.backend_url }}/api" > .env.production
+          echo "VITE_SENTRY_DSN=https://5b05c4145eb4b93e604f423411f0450f@o4512633326338048.ingest.de.sentry.io/4512633334530128" >> .env.production
+          echo "VITE_SENTRY_ENVIRONMENT=wedding-os" >> .env.production
 
       - name: Install frontend deps
         working-directory: wedding-planner-frontend
@@ -131,6 +136,14 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npm run deploy
 
+      # Second Worker: Wedi without AI, built from .env.wedi (same backend).
+      - name: Deploy Wedi edition (no AI)
+        working-directory: wedding-planner-frontend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run deploy:wedi
+
       # ── Smoke tests ────────────────────────────────────────────
       - name: Smoke test — backend health
         run: |
@@ -141,6 +154,11 @@ jobs:
         run: |
           curl -fsS "${{ steps.subdomain.outputs.frontend_url }}" \
             | grep -qi "<title>" && echo "Frontend renders ✓"
+
+      - name: Smoke test — Wedi edition renders
+        run: |
+          curl -fsS "${{ steps.subdomain.outputs.wedi_url }}" \
+            | grep -qi "<title>Wedi" && echo "Wedi renders ✓"
 
       # ── Summary ────────────────────────────────────────────────
       - name: Job summary
@@ -153,6 +171,7 @@ jobs:
           |---------|-----|
           | Backend API | ${{ steps.subdomain.outputs.backend_url }} |
           | Frontend | ${{ steps.subdomain.outputs.frontend_url }} |
+          | Wedi (no AI) | ${{ steps.subdomain.outputs.wedi_url }} |
           | Health check | ${{ steps.subdomain.outputs.backend_url }}/api/health |
 
           ### Secrets required in GitHub → Settings → Secrets → Actions

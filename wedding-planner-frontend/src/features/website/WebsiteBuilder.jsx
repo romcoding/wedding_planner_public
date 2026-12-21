@@ -12,6 +12,7 @@ import EmptyStateCard from './components/EmptyStateCard'
 import RevisionHistory from './components/RevisionHistory'
 import GuestAccess from './components/GuestAccess'
 import WediGenerateSheet from './components/WediGenerateSheet'
+import { AI_ENABLED } from '../../config/edition'
 import RsvpInbox from './components/RsvpInbox'
 import { BLOCK_LABELS } from './siteSchema'
 import { ROSE_GOLD, formatResetDate, isAtLimit } from './wedi'
@@ -189,12 +190,13 @@ export default function WebsiteBuilder() {
       <div className="grid gap-4 lg:grid-cols-[330px_minmax(0,1fr)]">
         <div className="space-y-4">
           {showIntro && !site.publishedAt ? (
-            <EmptyStateCard onDismiss={() => setShowIntro(false)} onDraft={openFull} atLimit={atLimit} />
+            <EmptyStateCard onDismiss={() => setShowIntro(false)} onDraft={AI_ENABLED ? openFull : undefined} atLimit={atLimit} />
           ) : null}
 
           <div className="rounded-xl border border-gray-200 bg-white p-3">
             <div className="flex items-center justify-between px-1 mb-2">
               <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-400">Sections</h2>
+              {AI_ENABLED ? (
               <button
                 type="button"
                 onClick={openFull}
@@ -206,6 +208,7 @@ export default function WebsiteBuilder() {
                 <Sparkles className="w-3.5 h-3.5" />
                 Ask Wedi
               </button>
+              ) : null}
             </div>
             <BlockList
               blocks={site.content.blocks}
@@ -220,7 +223,7 @@ export default function WebsiteBuilder() {
               <BlockForm
                 block={selectedBlock}
                 onChange={(patch) => site.updateBlockData(selectedBlock.type, patch)}
-                onRefine={() => openRefine(BLOCK_LABELS[selectedBlock.type] || 'this section')}
+                onRefine={AI_ENABLED ? () => openRefine(BLOCK_LABELS[selectedBlock.type] || 'this section') : undefined}
                 refineDisabled={atLimit || generating}
               />
             </div>
@@ -252,21 +255,23 @@ export default function WebsiteBuilder() {
       </div>
 
       {/* Quiet footer indicator — hidden until at least one design is used. */}
-      {site.wedi && site.wedi.used > 0 ? (
+      {AI_ENABLED && site.wedi && site.wedi.used > 0 ? (
         <p className="mt-4 text-center text-xs text-gray-400">
           Wedi designs: {site.wedi.used} of {site.wedi.limit} used this month
           {atLimit ? ` · resets ${formatResetDate(site.wedi.resetsOn)}` : ''}
         </p>
       ) : null}
 
-      <WediGenerateSheet
-        open={sheet.open}
-        mode={sheet.mode}
-        sectionLabel={sheet.sectionLabel}
-        wedi={site.wedi}
-        onClose={closeSheet}
-        onSubmit={onGenerate}
-      />
+      {AI_ENABLED ? (
+        <WediGenerateSheet
+          open={sheet.open}
+          mode={sheet.mode}
+          sectionLabel={sheet.sectionLabel}
+          wedi={site.wedi}
+          onClose={closeSheet}
+          onSubmit={onGenerate}
+        />
+      ) : null}
         </>
       )}
     </div>

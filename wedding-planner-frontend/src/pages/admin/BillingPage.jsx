@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react'
+import { AI_ENABLED } from '../../config/edition'
 import { useSearchParams } from 'react-router-dom'
 import { CreditCard, Check, Zap, Crown, Heart, ExternalLink, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { useWedding } from '../../contexts/WeddingContext'
 import { usePricing } from '../../hooks/usePricing'
 import api from '../../lib/api'
+import { track } from '../../lib/telemetry'
 
 // Plan metadata only — all amounts/period come from pricing.js (the single
 // source of truth) so the displayed currency always matches what Stripe charges.
@@ -21,7 +23,7 @@ const PLAN_META = [
       'Guest portal',
       'RSVP management',
     ],
-    missing: ["Wedi's planning tools", 'Custom URL slug', 'Unlimited guests'],
+    missing: [...(AI_ENABLED ? ["Wedi's planning tools"] : []), 'Custom URL slug', 'Unlimited guests'],
   },
   {
     id: 'premium',
@@ -32,7 +34,7 @@ const PLAN_META = [
     highlight: true,
     features: [
       'Unlimited guests, tasks, RSVPs',
-      'Full Wedi planning assistant',
+      ...(AI_ENABLED ? ['Full Wedi planning assistant'] : []),
       'Custom slug + branded portal',
       'Exports & advanced budget',
       'Priority support',
@@ -93,6 +95,7 @@ export default function BillingPage() {
     setError('')
     try {
       // Charge in the currency we displayed → no currency mismatch.
+      track('checkout_started', { plan: planId, currency })
       const res = await api.post('/billing/create-checkout-session', { plan: planId, currency })
       window.location.href = res.data.checkout_url
     } catch (e) {
