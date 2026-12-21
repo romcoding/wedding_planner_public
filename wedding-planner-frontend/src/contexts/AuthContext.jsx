@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react'
 import api, { getApiError, getApiCode, getApiData } from '../lib/api'
+import { track } from '../lib/telemetry'
 
 const AuthContext = createContext(null)
 
@@ -64,6 +65,7 @@ export function AuthProvider({ children }) {
     try {
       const response = await api.post('/auth/couple/register', payload)
       const { access_token, user } = response.data
+      track('signed_up', { verification_required: Boolean(response.data.email_verification_required) })
 
       // Only open a session if email verification is NOT required.
       // If it is required the user must verify first; setting user here

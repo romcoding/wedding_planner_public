@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PRODUCT_NAME } from '../../config/edition'
 import { useNavigate } from 'react-router-dom'
 import {
   Heart,
@@ -216,7 +217,7 @@ export default function OnboardingWizard() {
         <div className="flex items-center justify-center gap-2 mb-6">
           <Heart className="w-5 h-5" style={{ color: PALETTE.primary, fill: PALETTE.primary }} />
           <span style={{ fontFamily: '"Playfair Display", Georgia, serif', fontSize: 20, color: PALETTE.secondary }}>
-            AI Wedding OS
+            {PRODUCT_NAME}
           </span>
         </div>
 

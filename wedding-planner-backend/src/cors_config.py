@@ -14,6 +14,10 @@ from starlette.middleware.cors import CORSMiddleware
 
 BASE_ORIGINS = (
     "https://wedding-planner-frontend.romanhess1994.workers.dev",
+    # Wedi edition without AI: Cloudflare Worker "wedi", and the custom domain
+    # it should get later.
+    "https://wedi.romanhess1994.workers.dev",
+    "https://wedi.alpmind.tech",
     "http://localhost:5173",
     "http://localhost:3000",
     "http://localhost:8000",

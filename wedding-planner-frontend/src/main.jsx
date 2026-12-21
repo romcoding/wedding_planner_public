@@ -5,6 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ToastProvider } from './components/ui/Toast.jsx'
 import App from './App.jsx'
 import './index.css'
+import { initTelemetry } from './lib/telemetry'
+
+initTelemetry() // PostHog + Sentry, only when their env vars are set
 
 const queryClient = new QueryClient({
   defaultOptions: {

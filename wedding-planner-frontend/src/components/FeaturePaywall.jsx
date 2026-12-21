@@ -1,12 +1,13 @@
 import { Lock, ArrowRight, LayoutDashboard } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { AI_ENABLED } from '../config/edition'
 
 const PLAN_BENEFITS = {
   premium: [
     "Unlimited guests, tasks, timeline & RSVPs",
     "Wedding website, moodboard & invitations",
     "Smart seating, gift registry & guest messaging",
-    "Full Wedi planning assistant",
+    ...(AI_ENABLED ? ['Full Wedi planning assistant'] : []),
   ],
 };
 

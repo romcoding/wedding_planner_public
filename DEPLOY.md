@@ -449,3 +449,57 @@ See **"Migrations — run order 003 → 004 → 005"** at the top of this guide.
 databases get everything from `schema.sql` (idempotent — `CREATE TABLE IF NOT
 EXISTS`); existing databases apply the ordered `--remote` migrations. The deploy
 workflow does **not** run migrations.
+
+---
+
+## Wedi template edition (Vercel, wedi.alpmind.tech)
+
+The same frontend code builds two editions, chosen by `VITE_EDITION` at build time:
+
+| Edition | Where | What it shows |
+|---------|-------|---------------|
+| `full` (default) | Cloudflare Workers, `wedding-planner-frontend.workers.dev` | Everything, including the Wedi assistant and AI website drafting |
+| `template` | Vercel project `wedi`, `wedi.alpmind.tech` | All planning tools, no assistant, no AI drafting, Wedi branding |
+
+`src/config/edition.js` holds the switch; `vite.config.js` (`editionHtml`) rebrands the
+HTML head for the template edition. Both editions use the same backend and accounts.
+
+**Hosting:** a second Cloudflare Worker, `wedi` (`wrangler.wedi.jsonc`), deployed by the same
+GitHub workflow right after the main frontend (`npm run deploy:wedi`), at
+`https://wedi.romanhess1994.workers.dev`. It calls the API worker directly; the backend allows
+the origin via CORS. **Build settings** live in `wedding-planner-frontend/.env.wedi` (committed,
+not secret) and are used by `npm run build:wedi` (`vite build --mode wedi`).
+
+`vercel.json` is kept for an optional Vercel deploy (root `wedding-planner-frontend`, build
+`npm run build:wedi`, output `dist`, include files outside the root directory).
+
+| Variable | Value |
+|----------|-------|
+| `VITE_EDITION` | `template` |
+| `VITE_PRODUCT_NAME` | `Wedi` |
+| `VITE_SITE_URL` | `https://wedi.romanhess1994.workers.dev` (switch to `https://wedi.alpmind.tech` once that domain points at the Worker) |
+| `VITE_API_URL` | `https://wedding-planner-api.romanhess1994.workers.dev/api` (direct; per-visitor rate limits) |
+| `VITE_PUBLIC_SITE_BASE_URL` | `https://wedding-planner-api.romanhess1994.workers.dev` |
+| `VITE_SENTRY_DSN` | Sentry project `alpmind-labs/wedi-frontend` (EU) |
+| `VITE_SENTRY_ENVIRONMENT` | `wedi` |
+| `VITE_POSTHOG_KEY` | PostHog project key (EU cloud) |
+| `VITE_POSTHOG_HOST` | `https://eu.i.posthog.com` |
+
+**Telemetry** (`src/lib/telemetry.js`) is off unless `VITE_SENTRY_DSN` / `VITE_POSTHOG_KEY`
+are set, so the full edition is unchanged. Both SDKs load lazily in their own chunks.
+PostHog runs cookieless (memory persistence) with autocapture, heatmaps, recordings and
+surveys off; only pageviews and these named events are sent: `signed_up`,
+`checkout_started`, `paywall_viewed`. Sentry sends errors and 10% of traces with
+`sendDefaultPii` off and no session replay. Every URL goes through
+`src/lib/privacy-url.js` first, which drops query strings and masks RSVP tokens, invitation
+tracking tokens and wedding slugs. Keep the privacy page in step with any change here.
+Uptime: Sentry checks `/api/health`, the main app and the Wedi Worker every 5 minutes. The live AI
+edition also reports errors to Sentry (environment `wedding-os`; the deploy workflow adds the DSN
+to `.env.production`), without PostHog.
+
+**Only if you host it on Vercel instead:** set `VITE_API_URL=/api` so `vercel.json` proxies the API;
+the API worker then sees Vercel's IP, so per-IP rate limits are shared by all visitors.
+
+**Backend variables worth updating once the template edition is the front door:**
+`FRONTEND_URL=https://wedi.alpmind.tech` (email links and Stripe return URLs) and
+`WEDI_LANDING_URL=https://wedi.alpmind.tech` (the "Made with Wedi" link on couple sites).

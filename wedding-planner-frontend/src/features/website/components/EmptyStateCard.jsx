@@ -1,5 +1,6 @@
 import { Sparkles, X } from 'lucide-react'
 import Tooltip from '../../../components/ui/Tooltip'
+import { AI_ENABLED } from '../../../config/edition'
 
 const ROSE_GOLD = '#C4956A'
 
@@ -35,6 +36,7 @@ export default function EmptyStateCard({ onDismiss, onDraft, atLimit }) {
             It starts as a draft with your names and date already filled in. Toggle the sections
             below, make them yours, pick a theme, and publish when you are ready.
           </p>
+          {AI_ENABLED ? (
           <div className="mt-3">
             {onDraft && !atLimit ? (
               <button
@@ -63,6 +65,7 @@ export default function EmptyStateCard({ onDismiss, onDraft, atLimit }) {
               </Tooltip>
             )}
           </div>
+          ) : null}
         </div>
       </div>
     </div>

@@ -2,11 +2,17 @@
 name = "wedding-planner-api"
 version = "1.0.0"
 requires-python = ">=3.12"
+# Pinned to the uv.lock versions: pywrangler resolves these again when it
+# vendors python_modules for the Worker, so unpinned names pull the newest
+# release. fastapi >= 0.140 imports OpenTelemetry, which calls uuid4() at
+# import time; Cloudflare rejects that ("Randomness is not allowed while a
+# Worker is starting") and the deploy fails validation. Bump deliberately.
 dependencies = [
-    "fastapi",
-    "pyjwt",
-    "passlib",
-    "httpx"
+    "fastapi==0.139.0",
+    "starlette==1.3.1",
+    "pyjwt==2.13.0",
+    "passlib==1.7.4",
+    "httpx==0.28.1"
 ]
 
 [dependency-groups]
