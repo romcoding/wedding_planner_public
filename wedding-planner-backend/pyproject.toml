@@ -11,7 +11,7 @@ dependencies = [
     "fastapi==0.139.0",
     "starlette==1.11.2",
     "pyjwt==2.13.0",
-    "passlib==1.7.4",
+    "passlib==1.9.6",
     "httpx==0.29.0"
 ]
 
