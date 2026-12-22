@@ -12,7 +12,7 @@ dependencies = [
     "starlette==1.11.2",
     "pyjwt==2.13.0",
     "passlib==1.7.4",
-    "httpx==0.28.1"
+    "httpx==0.29.0"
 ]
 
 [dependency-groups]
