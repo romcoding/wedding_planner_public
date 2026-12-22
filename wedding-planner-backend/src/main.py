@@ -4,7 +4,6 @@ Wedding Planner API — FastAPI on Cloudflare Python Workers.
 import os
 from workers import WorkerEntrypoint
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 import asgi
 
 # Route imports
@@ -39,6 +38,7 @@ from routes.geo_routes import router as geo_router
 
 from errors import register_exception_handlers
 from public_cors import PublicRsvpCORSMiddleware
+from cors_config import DynamicCORSMiddleware, is_allowed_origin
 
 class Default(WorkerEntrypoint):
     async def fetch(self, request):
@@ -53,7 +53,7 @@ class Default(WorkerEntrypoint):
             "STRIPE_STARTER_PRICE_ID", "STRIPE_PREMIUM_PRICE_ID",
             "STRIPE_MONTHLY_PRICE_ID", "STRIPE_LIFETIME_PRICE_ID",
             "ADMIN_EMAILS",
-            "ANTHROPIC_API_KEY",
+            "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL",
             # Public site hosting (P4): the shareable /s/{slug} origin, the
             # optional RSVP-cookie HMAC secret, and the "Made with Wedi" link.
             "PUBLIC_SITE_BASE_URL", "RSVP_COOKIE_SECRET", "WEDI_LANDING_URL",
@@ -70,7 +70,7 @@ class Default(WorkerEntrypoint):
             raise RuntimeError("JWT_SECRET_KEY not configured")
 
         origin = request.headers.get("origin") or ""
-        cors_origin = origin if origin in _allowed_origins else ""
+        cors_origin = origin if is_allowed_origin(origin) else ""
 
         # The public RSVP endpoint is uncredentialed and called cross-origin from
         # any couple-site origin, so it (and its preflight) get
@@ -163,23 +163,11 @@ class Default(WorkerEntrypoint):
 
 app = FastAPI(title="Wedding Planner API", version="2.0.0")
 
-_allowed_origins = [
-    "https://wedding-planner-frontend.romanhess1994.workers.dev",
-    # Wedi template edition (no AI): Cloudflare Worker "wedi", and the custom
-    # domain it should get later.
-    "https://wedi.romanhess1994.workers.dev",
-    "https://wedi.alpmind.tech",
-    "http://localhost:5173",
-    "http://localhost:3000",
-    "http://localhost:8000",
-]
-_extra = os.environ.get("CORS_EXTRA_ORIGINS", "")
-if _extra:
-    _allowed_origins.extend(o.strip() for o in _extra.split(",") if o.strip())
-
+# Allow-list is resolved per request (cors_config): CORS_EXTRA_ORIGINS and
+# FRONTEND_URL only land in os.environ after this module has been imported.
 app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_allowed_origins,
+    DynamicCORSMiddleware,
+    allow_origins=[],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -225,7 +213,7 @@ app.include_router(venue_router, prefix="/api/venues")
 app.include_router(seating_router, prefix="/api/seating")
 app.include_router(rsvp_reminder_router, prefix="/api/rsvp-reminders")
 app.include_router(user_router, prefix="/api/users")
-app.include_router(moodboard_router)  # Has own /api/moodboards prefix in routes
+app.include_router(moodboard_router, prefix="/api/moodboards")
 app.include_router(agenda_router, prefix="/api/agenda")
 app.include_router(onboarding_router, prefix="/api/onboarding")
 app.include_router(subscription_router, prefix="/api/subscriptions")

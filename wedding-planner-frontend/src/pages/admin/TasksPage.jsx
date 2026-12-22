@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import api from '../../lib/api'
+import api, { getApiError, getApiData } from '../../lib/api'
+import { useLimitUpgrade } from '../../hooks/useLimitUpgrade'
 import { PlusCircle, Trash, Edit, FileText, X, GripVertical, ListChecks } from 'lucide-react'
 import taskTemplates from '../../data/taskTemplates.json'
 import EmptyState from '../../components/ui/EmptyState'
@@ -263,6 +264,7 @@ const TasksPage = () => {
   })
 
   const [fieldErrors, setFieldErrors] = useState({})
+  const { handleLimitError, limitModal } = useLimitUpgrade()
 
   const createTask = useMutation({
     mutationFn: (payload) => api.post('/tasks', payload),
@@ -281,11 +283,12 @@ const TasksPage = () => {
     },
     onError: (error) => {
       console.error('Error creating task:', error)
-      const errorData = error.response?.data
+      if (handleLimitError(error)) return
+      const errorData = getApiData(error)
       if (errorData?.errors) {
         setFieldErrors(errorData.errors)
       } else {
-        setFieldErrors({ general: errorData?.error || 'Failed to create task. Please try again.' })
+        setFieldErrors({ general: getApiError(error, 'Failed to create task. Please try again.') })
       }
     },
   })
@@ -312,7 +315,7 @@ const TasksPage = () => {
     },
     onError: (error) => {
       console.error('Error updating task:', error)
-      alert(error.response?.data?.error || 'Failed to update task. Please try again.')
+      alert(getApiError(error, 'Failed to update task. Please try again.'))
     },
   })
 
@@ -490,6 +493,7 @@ const TasksPage = () => {
 
   return (
     <div>
+      {limitModal}
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Tasks</h1>
