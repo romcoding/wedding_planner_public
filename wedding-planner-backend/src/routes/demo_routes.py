@@ -4,6 +4,8 @@ Public demo data — no auth, no DB writes.
 Returns a hardcoded sample wedding for `/demo` so prospects can experience the
 admin dashboard before signing up.
 """
+from datetime import date, timedelta
+
 from fastapi import APIRouter
 
 router = APIRouter()
@@ -12,6 +14,13 @@ router = APIRouter()
 @router.get("/overview")
 async def demo_overview() -> dict:
     """Return a self-contained snapshot the demo page can render against."""
+    # Always about eight weeks ahead, so the example never looks out of date.
+    wedding_day = date.today() + timedelta(days=56)
+    wedding_day += timedelta(days=(5 - wedding_day.weekday()) % 7)  # a Saturday
+
+    def before(days: int) -> str:
+        return (wedding_day - timedelta(days=days)).isoformat()
+
     guests = [
         {"id": "g1", "name": "Olivia & Marcus Bennett", "email": "o.bennett@example.com", "rsvp_status": "confirmed", "dietary": "vegetarian"},
         {"id": "g2", "name": "Aiko Tanaka", "email": "aiko@example.com", "rsvp_status": "confirmed", "dietary": "no-gluten"},
@@ -28,29 +37,30 @@ async def demo_overview() -> dict:
     ]
 
     tasks = [
-        {"id": "t1", "title": "Book venue", "status": "done", "due_date": "2025-02-01"},
-        {"id": "t2", "title": "Send save-the-dates", "status": "done", "due_date": "2025-03-15"},
-        {"id": "t3", "title": "Choose florist", "status": "done", "due_date": "2025-05-01"},
-        {"id": "t4", "title": "Cake tasting", "status": "done", "due_date": "2025-06-20"},
-        {"id": "t5", "title": "Confirm DJ playlist", "status": "pending", "due_date": "2025-08-10"},
-        {"id": "t6", "title": "Finalize seating chart", "status": "pending", "due_date": "2025-08-25"},
-        {"id": "t7", "title": "Pick up rings", "status": "pending", "due_date": "2025-09-05"},
-        {"id": "t8", "title": "Rehearsal dinner", "status": "pending", "due_date": "2025-09-13"},
+        {"id": "t1", "title": "Book venue", "status": "done", "due_date": before(300)},
+        {"id": "t2", "title": "Send save-the-dates", "status": "done", "due_date": before(210)},
+        {"id": "t3", "title": "Choose florist", "status": "done", "due_date": before(140)},
+        {"id": "t4", "title": "Cake tasting", "status": "done", "due_date": before(85)},
+        {"id": "t5", "title": "Confirm DJ playlist", "status": "pending", "due_date": before(35)},
+        {"id": "t6", "title": "Finalize seating chart", "status": "pending", "due_date": before(20)},
+        {"id": "t7", "title": "Pick up rings", "status": "pending", "due_date": before(9)},
+        {"id": "t8", "title": "Rehearsal dinner", "status": "pending", "due_date": before(1)},
     ]
 
     costs = [
-        {"id": "c1", "category": "Venue",        "name": "Lakeside Estate",        "estimated": 8500.0, "actual": 8500.0},
-        {"id": "c2", "category": "Catering",     "name": "Coastal Catering Co.",    "estimated": 4800.0, "actual": 5120.0},
-        {"id": "c3", "category": "Photography",  "name": "Rose Hill Studio",        "estimated": 2400.0, "actual": 2400.0},
-        {"id": "c4", "category": "Florals",      "name": "Botanica",                "estimated": 1500.0, "actual": 1380.0},
-        {"id": "c5", "category": "Music",        "name": "DJ Lumière",              "estimated": 1200.0, "actual": None},
+        {"id": "c1", "category": "Venue",        "name": "Seegut",                 "estimated": 9500.0, "actual": 9500.0},
+        {"id": "c2", "category": "Catering",     "name": "Tafelrunde Catering",      "estimated": 14400.0, "actual": 14900.0},
+        {"id": "c3", "category": "Photography",  "name": "Studio Lichtblick",       "estimated": 3200.0, "actual": 3200.0},
+        {"id": "c4", "category": "Florals",      "name": "Blütenwerk",              "estimated": 1900.0, "actual": 1780.0},
+        {"id": "c5", "category": "Music",        "name": "DJ Nachtfalter",          "estimated": 1600.0, "actual": None},
     ]
 
     return {
         "wedding": {
-            "couple_names": "Sophie & James",
-            "wedding_date": "2025-09-14",
-            "location": "Lakeside Estate, Como",
+            "couple_names": "Sophie & Jonas",
+            "wedding_date": wedding_day.isoformat(),
+            "currency": "CHF",
+            "location": "Seegut, Lake Zurich",
         },
         "guests": guests,
         "tasks": tasks,

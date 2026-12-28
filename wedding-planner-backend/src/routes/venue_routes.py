@@ -29,6 +29,88 @@ async def list_venues(request: Request):
     return rows_to_list(result)
 
 
+# ---------------------------------------------------------------------------
+# The couple's own shortlist (must stay above "/{venue_id}")
+# ---------------------------------------------------------------------------
+
+SHORTLIST_STATUSES = ("considering", "visit_planned", "visited", "booked", "rejected")
+_SHORT_COLS = ("name", "location", "capacity", "price", "currency", "status",
+               "visit_date", "contact", "website", "rating", "notes")
+
+
+class ShortlistBody(BaseModel):
+    name: str
+    location: str | None = None
+    capacity: int | None = None
+    price: float | None = None
+    currency: str | None = "CHF"
+    status: str | None = "considering"
+    visit_date: str | None = None
+    contact: str | None = None
+    website: str | None = None
+    rating: int | None = None
+    notes: str | None = None
+
+
+def _shortlist_values(body: ShortlistBody) -> list:
+    if not body.name.strip():
+        raise HTTPException(400, "Name is required")
+    if (body.status or "considering") not in SHORTLIST_STATUSES:
+        raise HTTPException(400, f"status must be one of: {', '.join(SHORTLIST_STATUSES)}")
+    if body.rating is not None and not 1 <= body.rating <= 5:
+        raise HTTPException(400, "rating must be between 1 and 5")
+    if (body.capacity or 0) < 0 or (body.price or 0) < 0:
+        raise HTTPException(400, "capacity and price cannot be negative")
+    site = (body.website or "").strip()
+    if site and not site.lower().startswith(("http://", "https://")):
+        site = f"https://{site}"
+    if any(len(v or "") > 2000 for v in (body.name, body.location, body.contact, site, body.notes)):
+        raise HTTPException(400, "Text is too long")
+    return [body.name.strip(), body.location, body.capacity, body.price, (body.currency or "CHF")[:3].upper(),
+            body.status or "considering", body.visit_date or None, body.contact, site or None, body.rating, body.notes]
+
+
+@router.get("/shortlist")
+async def list_shortlist(wedding: dict = Depends(_gate), request: Request = None):
+    db = await get_db(request)
+    return rows_to_list(await db.prepare(
+        "SELECT * FROM wedding_venues WHERE wedding_id = ? ORDER BY created_at ASC, name ASC"
+    ).bind(wedding["id"]).all())
+
+
+@router.post("/shortlist", status_code=201)
+async def add_to_shortlist(body: ShortlistBody, wedding: dict = Depends(_gate), request: Request = None):
+    db = await get_db(request)
+    vid = str(uuid.uuid4())
+    await db.prepare(
+        f"INSERT INTO wedding_venues (id, wedding_id, {', '.join(_SHORT_COLS)}) "
+        f"VALUES (?, ?, {', '.join('?' for _ in _SHORT_COLS)})"
+    ).bind(vid, wedding["id"], *_shortlist_values(body)).run()
+    return row_to_dict(await db.prepare("SELECT * FROM wedding_venues WHERE id = ?").bind(vid).first())
+
+
+@router.put("/shortlist/{item_id}")
+async def update_shortlist(item_id: str, body: ShortlistBody, wedding: dict = Depends(_gate),
+                           request: Request = None):
+    db = await get_db(request)
+    await db.prepare(
+        f"UPDATE wedding_venues SET {', '.join(c + ' = ?' for c in _SHORT_COLS)}, "
+        "updated_at = datetime('now') WHERE id = ? AND wedding_id = ?"
+    ).bind(*_shortlist_values(body), item_id, wedding["id"]).run()
+    row = row_to_dict(await db.prepare(
+        "SELECT * FROM wedding_venues WHERE id = ? AND wedding_id = ?").bind(item_id, wedding["id"]).first())
+    if not row:
+        raise HTTPException(404, "Venue not found")
+    return row
+
+
+@router.delete("/shortlist/{item_id}")
+async def remove_from_shortlist(item_id: str, wedding: dict = Depends(_gate), request: Request = None):
+    db = await get_db(request)
+    await db.prepare("DELETE FROM wedding_venues WHERE id = ? AND wedding_id = ?").bind(item_id, wedding["id"]).run()
+    return {"message": "Venue removed"}
+
+
 @router.get("/{venue_id}")
 async def get_venue(venue_id: str, request: Request):
     db = await get_db(request)

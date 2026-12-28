@@ -4,71 +4,21 @@ Tracked deferrals surfaced during security/launch audits. Each item names the
 trigger, the gap, and the concrete remediation so it can be picked up later
 without re-deriving context. See `AUDIT.md` for the full go-live audit.
 
-## RSVP reminder creation is broken by a data-model mismatch, not just a bad URL (P5)
+## Resolved with the wedi.party launch fixes (Dec 2026)
 
-**Status:** open — found while fixing `RSVPRemindersPage.jsx`'s dead API calls
-(part of the larger dead-API-call sweep). Not fixed here; needs a schema/
-product decision, not a wiring fix.
+- RSVP reminders: the scheduling form never matched the backend and nothing sent the reminders. Replaced
+  by "Invitations & Reminders", which sends right away through `POST /api/invitations/send`.
+- Seating: `GET /api/seating/guests/unassigned` lists people (named plus-ones included); moves are atomic.
+- Venues: the couple's own shortlist (`/api/venues/shortlist`) replaces the catalogue/scrape screens.
+- Guest page: `/guest/info` was built around one specific wedding (fixed RSVP deadline, venue, travel
+  notes). Replaced by a generic page fed by `GET /api/guest-auth/page`.
 
-**Gap:** `rsvp_reminder_routes.py`'s `ReminderBody` only models `name`,
-`message`, `send_at`, `target_rsvp_status`, and `POST ""` hard-requires
-`name`/`message`/`send_at` (400s otherwise). The frontend's create form is
-built around a materially richer model — relative-to-wedding-date scheduling
-(`days_before_event`) as an alternative to an absolute `scheduled_at`, plus
-`subject`, `target_status` (different key name from the backend's
-`target_rsvp_status`), `only_unassigned`, and `is_active` — none of which the
-backend has columns for. The frontend never sends a field literally named
-`send_at`, so **every reminder creation attempt 400s today**, regardless of
-what the couple fills in. There is also no `PUT /{id}` (update), no
-`/{id}/send`, and no `/history` route at all.
+## Open: account deletion is handled by email
 
-This is bigger than a field-rename fix: silently renaming `scheduled_at` →
-`send_at` would make creation "succeed" while silently dropping the subject
-line, the relative-scheduling choice, and both filter toggles — a worse
-failure mode than the current clear 400. Removed instead (all had zero
-working backend regardless of payload shape): "Send now" button, "Edit"
-button/form-mode (no `PUT` route), and the "Recent Reminder History" section
-(no `/history` route — this one was already invisible, since its guard
-`history && history.length > 0` could never be true with `history` always
-undefined). List and Delete are untouched — both call real, working routes.
+Couples can ask for deletion from Settings; there is no self-service endpoint yet. Add
+`DELETE /api/auth/account` (password confirmation, cancels the Stripe subscription, removes every
+wedding-scoped row).
 
-**Remediation:** needs a decision — either extend `rsvp_reminders`
-(migration adding `subject`, `days_before_event`, `only_unassigned`,
-`is_active` columns, or resolving `days_before_event` into `send_at` at
-create time using the wedding date) and add the missing `PUT`/`send`/
-`history` routes, or simplify the frontend form down to the fields the
-backend actually models.
-## Seating chart has no way to list unassigned guest "members" (P5)
-
-**Status:** open — found while fixing `SeatingChartPage.jsx`'s dead API calls
-(part of the larger dead-API-call sweep). Not fixed here; needs backend work,
-not a wiring fix.
-
-**Gap:** the "Unassigned People" panel called `GET /seating/guests/unassigned`,
-which doesn't exist. Fixing it isn't a simple rewiring like the invitation
-"Resend" button was — each rendered "person" needs a synthetic member id
-(`person-{id}`), a `guest_id`, an optional `attendee_name`, and a
-`display_name`, meaning the intended endpoint enumerates one seatable member
-per guest **plus** each of their named plus-ones (`guests.invitee_names`,
-already a JSON column), then subtracts whoever's already in
-`seat_assignments` (matched by `guest_id` + `attendee_name`). That logic
-doesn't exist anywhere server-side today.
-
-Also fixed in the same pass: `assignGuest` was POSTing to a flat
-`/seating/assignments` that doesn't exist — repointed to the real
-`POST /seating/tables/{table_id}/assign` (every call site already had
-`table_id` in its payload, so this restores "move a guest between seats"
-even though "drag from Unassigned" still can't populate its source list).
-`unassignGuest` was already correct. "Auto-assign" was removed (no backend
-equivalent, and was already permanently disabled in practice since it
-required a non-empty unassigned-guests list that never populated). CSV
-export was rewritten to generate client-side from the already-loaded table/
-assignment data instead of calling a nonexistent `GET /seating/export.csv`.
-
-**Remediation:** add a `GET /seating/guests/unassigned` route that expands
-guests × invitee_names into member rows and filters out anyone present in
-`seat_assignments`, matching the shape `assignGuest`/`GuestCard` already
-expect (`id`, `guest_id`, `attendee_name`, `display_name`).
 ## Dead frontend→backend API calls — full sweep (2026-07)
 
 A systematic sweep (every `api.*` call site in the frontend cross-referenced
@@ -91,9 +41,7 @@ each. Status:
 - [x] ~~`VenuesPage.jsx` / `VenuesPageComponents.jsx` — venue create/update/delete/
   export/import, venue requests update/delete, and an entire categories/
   offers/documents CRUD sub-feature (12 calls). Plus the already-flagged
-  `/venues/scrape` tool.~~ **Re-opened (round 1 contract check):** `POST /venues` and
-  `POST /venues/scrape` are still called by `VenuesPage.jsx` and have no backend
-  route, so creating a venue still fails. Allowlisted for round 3 (proposed).
+  `/venues/scrape` tool.~~ Replaced by the shortlist, see above.
 - [x] `SeatingChartPage.jsx` — unassigned-guest list, manual assign, auto-assign,
   CSV export.
 - [x] `InvitationsPage.jsx` — resend, revoke. "Resend" was pointed at the

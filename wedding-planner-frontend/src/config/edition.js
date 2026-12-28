@@ -4,7 +4,7 @@
 //             AI website drafting. Default, used by the Cloudflare deployment.
 //   template  Wedi planner without AI: the same planning tools (guests, RSVPs,
 //             budget, tasks, seating, website builder), no assistant and no AI
-//             drafting. Used by the Vercel deployment on wedi.alpmind.tech.
+//             drafting. Used by the Cloudflare Worker "wedi" on wedi.party.
 //
 // Set VITE_EDITION=template (and optionally VITE_PRODUCT_NAME) at build time.
 // The backend still enforces plans; this switch only hides AI surfaces.

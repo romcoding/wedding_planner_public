@@ -1,10 +1,12 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Calendar, momentLocalizer } from 'react-big-calendar'
 import moment from 'moment'
 import 'react-big-calendar/lib/css/react-big-calendar.css'
 import api from '../../lib/api'
-import { PlusCircle, Trash, Edit, Calendar as CalendarIcon, MapPin, X, List, Grid, Camera } from 'lucide-react'
+import { PlusCircle, Trash, Edit, Calendar as CalendarIcon, MapPin, X, List, Grid, Camera, Gift, Heart, Music, UtensilsCrossed } from 'lucide-react'
+import { useToast } from '../../components/ui/Toast'
+import { useWedding } from '../../contexts/WeddingContext'
 import EmptyState from '../../components/ui/EmptyState'
 import DateInput from '../../components/ui/DateInput'
 import { formatLocaleDate, formatLocaleDateTime } from '../../utils/locale'
@@ -39,6 +41,8 @@ function toDateTimeLocalValue(isoString) {
 
 const EventsPage = () => {
   const queryClient = useQueryClient()
+  const toast = useToast()
+  const { updateWedding } = useWedding()
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [view, setView] = useState('list') // 'list' or 'calendar'
@@ -61,69 +65,18 @@ const EventsPage = () => {
     queryFn: () => api.get('/events').then((res) => res.data),
   })
 
-  // Admin content (for setting wedding date keys) - admin-only on backend.
-  const { data: adminContent } = useQuery({
-    queryKey: ['content', 'admin'],
-    queryFn: () => api.get('/content?admin=true').then((res) => res.data),
-    retry: false,
-  })
-
-  const upsertContentKey = async ({ key, title, content_en, content_de, content_fr }) => {
-    const existing = adminContent?.find((c) => c.key === key)
-    const payload = {
-      key,
-      title,
-      content_type: 'text',
-      is_public: true,
-      content_en,
-      content_de,
-      content_fr,
-      // keep legacy field in sync for older readers
-      content: content_en,
-    }
-    if (existing?.id) {
-      return api.put(`/content/${existing.id}`, payload).then((r) => r.data)
-    }
-    return api.post('/content', payload).then((r) => r.data)
-  }
-
   const setWeddingDateFromEvent = useMutation({
     mutationFn: async (event) => {
-      if (!event?.start_time) throw new Error('Event has no start date')
-
-      const iso = moment(event.start_time).format('YYYY-MM-DD')
-      // Use noon to avoid timezone edge cases when formatting
-      const dateForFormat = new Date(`${iso}T12:00:00`)
-
-      const displayEn = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long', day: 'numeric' }).format(dateForFormat)
-      const displayDe = new Intl.DateTimeFormat('de-DE', { year: 'numeric', month: 'long', day: 'numeric' }).format(dateForFormat)
-      const displayFr = new Intl.DateTimeFormat('fr-FR', { year: 'numeric', month: 'long', day: 'numeric' }).format(dateForFormat)
-
-      await upsertContentKey({
-        key: 'wedding_date_iso',
-        title: 'Wedding date (ISO)',
-        content_en: iso,
-        content_de: iso,
-        content_fr: iso,
-      })
-
-      await upsertContentKey({
-        key: 'wedding_date',
-        title: 'Wedding date (display)',
-        content_en: displayEn,
-        content_de: displayDe,
-        content_fr: displayFr,
-      })
+      const res = await updateWedding({ wedding_date: String(event.start_time || '').slice(0, 10) })
+      if (!res.success) throw new Error(res.error)
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['content'])
-      queryClient.invalidateQueries(['content', 'public'])
-      queryClient.invalidateQueries(['content', 'admin'])
-      alert('Wedding date has been set from this event.')
+      queryClient.invalidateQueries({ queryKey: ['analytics'] })
+      toast.success('This is now your wedding date')
     },
     onError: (err) => {
       console.error('Failed to set wedding date:', err)
-      alert(err?.message || 'Failed to set wedding date.')
+      toast.error(err?.message || 'Failed to set wedding date.')
     },
   })
 
@@ -143,7 +96,7 @@ const EventsPage = () => {
       resetForm()
       setShowForm(false)
       setFieldErrors({})
-      alert('Event created successfully!')
+      toast.success('Event created')
     },
     onError: (error) => {
       console.error('Error creating event:', error)
@@ -164,7 +117,7 @@ const EventsPage = () => {
       resetForm()
       setShowForm(false)
       setFieldErrors({})
-      alert('Event updated successfully!')
+      toast.success('Event updated')
     },
     onError: (error) => {
       console.error('Error updating event:', error)
@@ -336,12 +289,9 @@ const EventsPage = () => {
         </div>
       </div>
 
-      <div className="bg-white rounded-lg shadow p-6 mb-6">
-        <h2 className="text-xl font-semibold text-gray-900 mb-2">Guest page cards</h2>
-        <p className="text-sm text-gray-600">
-          Moved to <strong>Web page</strong> settings. Configure the accommodation card and the highlighted agenda there.
-        </p>
-      </div>
+      <p className="mb-6 text-gray-600">
+        Guests see every active event marked as public on their personal page.
+      </p>
 
       {/* Form Modal */}
       {showForm && (
@@ -621,7 +571,7 @@ const EventsPage = () => {
                     <button
                       onClick={() => setWeddingDateFromEvent.mutate(event)}
                       className="px-3 py-2 text-sm font-semibold text-gray-900 bg-gray-100 hover:bg-gray-200 rounded"
-                      title="Use this event as the main wedding date (updates Wedding Pass)"
+                      title="Use this event as the main wedding date shown to your guests"
                       disabled={setWeddingDateFromEvent.isPending}
                     >
                       Use as wedding date

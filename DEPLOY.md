@@ -452,23 +452,33 @@ workflow does **not** run migrations.
 
 ---
 
-## Wedi template edition (Vercel, wedi.alpmind.tech)
+## Wedi template edition (Cloudflare, wedi.party)
 
 The same frontend code builds two editions, chosen by `VITE_EDITION` at build time:
 
 | Edition | Where | What it shows |
 |---------|-------|---------------|
 | `full` (default) | Cloudflare Workers, `wedding-planner-frontend.workers.dev` | Everything, including the Wedi assistant and AI website drafting |
-| `template` | Vercel project `wedi`, `wedi.alpmind.tech` | All planning tools, no assistant, no AI drafting, Wedi branding |
+| `template` | Cloudflare Worker `wedi`, `wedi.party` | All planning tools, no assistant, no AI drafting, Wedi branding |
 
 `src/config/edition.js` holds the switch; `vite.config.js` (`editionHtml`) rebrands the
 HTML head for the template edition. Both editions use the same backend and accounts.
 
 **Hosting:** a second Cloudflare Worker, `wedi` (`wrangler.wedi.jsonc`), deployed by the same
 GitHub workflow right after the main frontend (`npm run deploy:wedi`), at
-`https://wedi.romanhess1994.workers.dev`. It calls the API worker directly; the backend allows
-the origin via CORS. **Build settings** live in `wedding-planner-frontend/.env.wedi` (committed,
+`https://wedi.party` (also `https://wedi.romanhess1994.workers.dev`). **Build settings** live in `wedding-planner-frontend/.env.wedi` (committed,
 not secret) and are used by `npm run build:wedi` (`vite build --mode wedi`).
+
+**Domain setup in Cloudflare (done 28 Dec 2026, zone `wedi.party`):**
+
+| What | Value |
+|------|-------|
+| Custom domain on Worker `wedi` | `wedi.party` |
+| Workers routes to `wedding-planner-api` | `wedi.party/api/*` and `wedi.party/s/*` |
+| DNS `www` | proxied placeholder `192.0.2.0`, redirect rule "www to root" (301) |
+
+The app, its API and the couples' websites therefore share one address. A route wins over the
+custom domain on the same host, so only `/api/*` and `/s/*` reach the API worker.
 
 `vercel.json` is kept for an optional Vercel deploy (root `wedding-planner-frontend`, build
 `npm run build:wedi`, output `dist`, include files outside the root directory).
@@ -477,9 +487,9 @@ not secret) and are used by `npm run build:wedi` (`vite build --mode wedi`).
 |----------|-------|
 | `VITE_EDITION` | `template` |
 | `VITE_PRODUCT_NAME` | `Wedi` |
-| `VITE_SITE_URL` | `https://wedi.romanhess1994.workers.dev` (switch to `https://wedi.alpmind.tech` once that domain points at the Worker) |
-| `VITE_API_URL` | `https://wedding-planner-api.romanhess1994.workers.dev/api` (direct; per-visitor rate limits) |
-| `VITE_PUBLIC_SITE_BASE_URL` | `https://wedding-planner-api.romanhess1994.workers.dev` |
+| `VITE_SITE_URL` | `https://wedi.party` |
+| `VITE_API_URL` | `https://wedi.party/api` |
+| `VITE_PUBLIC_SITE_BASE_URL` | `https://wedi.party` |
 | `VITE_SENTRY_DSN` | Sentry project `alpmind-labs/wedi-frontend` (EU) |
 | `VITE_SENTRY_ENVIRONMENT` | `wedi` |
 | `VITE_POSTHOG_KEY` | PostHog project key (EU cloud) |
@@ -500,6 +510,10 @@ to `.env.production`), without PostHog.
 **Only if you host it on Vercel instead:** set `VITE_API_URL=/api` so `vercel.json` proxies the API;
 the API worker then sees Vercel's IP, so per-IP rate limits are shared by all visitors.
 
-**Backend variables worth updating once the template edition is the front door:**
-`FRONTEND_URL=https://wedi.alpmind.tech` (email links and Stripe return URLs) and
-`WEDI_LANDING_URL=https://wedi.alpmind.tech` (the "Made with Wedi" link on couple sites).
+**Links in emails and Stripe return URLs** follow the app a request came from (allow-listed hosts in
+`src/services/urls.py`); `FRONTEND_URL` is only the fallback. Set `PUBLIC_SITE_BASE_URL=https://wedi.party`
+on the API worker so couples' websites carry the same address in link previews and the edge cache.
+
+**Before deploying the launch fixes**, apply the outstanding migrations to the live database, in order:
+`004_website.sql`, `005_wedi_usage.sql`, `006_site_versioning.sql`, `010_launch_fixes.sql`. All only add
+tables and columns. Without `010`, seating, venues, invitations and email confirmation fail.

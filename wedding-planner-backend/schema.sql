@@ -226,6 +226,7 @@ CREATE TABLE IF NOT EXISTS invitations (
   opened_at TEXT,
   scheduled_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  kind TEXT NOT NULL DEFAULT 'invitation',  -- invitation | reminder (migrations/010)
   FOREIGN KEY (wedding_id) REFERENCES weddings(id),
   FOREIGN KEY (guest_id) REFERENCES guests(id)
 );
@@ -411,6 +412,7 @@ CREATE TABLE IF NOT EXISTS seat_assignments (
   table_id TEXT NOT NULL,
   wedding_id TEXT NOT NULL,
   guest_id TEXT,
+  attendee_name TEXT,                       -- a named person of the household (migrations/010)
   seat_number INTEGER,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   FOREIGN KEY (table_id) REFERENCES seating_tables(id),
@@ -677,3 +679,23 @@ CREATE TABLE IF NOT EXISTS wedi_generation_log (
 );
 
 CREATE INDEX IF NOT EXISTS idx_wedi_generation_log_wedding ON wedi_generation_log(wedding_id);
+
+-- Couple's own venue shortlist (migrations/010)
+CREATE TABLE IF NOT EXISTS wedding_venues (
+  id TEXT PRIMARY KEY,
+  wedding_id TEXT NOT NULL REFERENCES weddings(id),
+  name TEXT NOT NULL,
+  location TEXT,
+  capacity INTEGER,
+  price REAL,
+  currency TEXT NOT NULL DEFAULT 'CHF',
+  status TEXT NOT NULL DEFAULT 'considering',
+  visit_date TEXT,
+  contact TEXT,
+  website TEXT,
+  rating INTEGER,
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_wedding_venues_wedding ON wedding_venues(wedding_id);

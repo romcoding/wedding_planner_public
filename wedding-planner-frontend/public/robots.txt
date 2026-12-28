@@ -3,5 +3,7 @@ Allow: /
 Disallow: /admin/
 Disallow: /auth
 Disallow: /onboarding
+Disallow: /guest/
+Disallow: /rsvp/
 
-Sitemap: https://weddingos.app/sitemap.xml
+Sitemap: https://wedi.party/sitemap.xml

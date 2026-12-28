@@ -3,20 +3,15 @@ import { useEffect } from 'react'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { GuestAuthProvider, useGuestAuth } from './contexts/GuestAuthContext'
 import { WeddingProvider } from './contexts/WeddingContext'
-import { LanguageProvider } from './contexts/LanguageContext'
 import { trackRouteChange } from './utils/analytics'
 import { trackPageview } from './lib/telemetry'
 import { ROUTES } from './lib/routes'
 import AdminLayout from './layouts/AdminLayout'
-import GuestLayout from './layouts/GuestLayout'
-import GuestThemeShell from './layouts/GuestThemeShell'
 
 // Auth page (unified login + register)
 import AuthPage from './pages/AuthPage'
 
 // Admin pages
-import LoginPage from './pages/admin/LoginPage'
-import RegisterPage from './pages/admin/RegisterPage'
 import GuestsPage from './pages/admin/GuestsPage'
 import TasksPage from './pages/admin/TasksPage'
 import CostsPage from './pages/admin/CostsPage'
@@ -24,33 +19,44 @@ import ContentPage from './pages/admin/ContentPage'
 import AnalyticsPage from './pages/admin/AnalyticsPage'
 import PlatformSecurityPage from './pages/admin/PlatformSecurityPage'
 import WeddingManagement from './pages/admin/WeddingManagement'
-import ImagesPage from './pages/admin/ImagesPage'
 import InvitationsPage from './pages/admin/InvitationsPage'
 import EventsPage from './pages/admin/EventsPage'
 import VenuesPage from './pages/admin/VenuesPage'
 import SeatingChartPage from './pages/admin/SeatingChartPage'
-import RSVPRemindersPage from './pages/admin/RSVPRemindersPage'
+import SettingsPage from './pages/admin/SettingsPage'
 import UsersPage from './pages/admin/UsersPage'
 import QuickSetupPage from './pages/admin/QuickSetupPage'
 import BillingPage from './pages/admin/BillingPage'
 import OnboardingWizard from './pages/admin/OnboardingWizard'
+import PlanGate from './components/PlanGate'
+import FeaturePaywall from './components/FeaturePaywall'
 import WebsiteBuilderPage from './features/website/WebsiteBuilderPage'
 
 // Guest pages
 import GuestLogin from './pages/guest/GuestLogin'
-import GuestInfo from './pages/guest/Info'
+import GuestPage from './pages/guest/GuestPage'
 import GuestEntry from './pages/guest/GuestEntry'
 import WeddingPortal from './pages/guest/WeddingPortal'
 import PublicLandingPage from './pages/PublicLandingPage'
 import DemoPage from './pages/Demo'
 import VerifyEmailPage from './pages/VerifyEmailPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
+import { PrivacyPage, ImprintPage } from './pages/LegalPages'
 import NotFoundPage from './pages/NotFound'
+
+// Premium screens opened by address on the free plan explain themselves instead of failing.
+function Premium({ name, description, children }) {
+  return (
+    <PlanGate plan="premium" fallback={<FeaturePaywall featureName={name} featureDescription={description} requiredPlan="premium" />}>
+      {children}
+    </PlanGate>
+  )
+}
 
 // Moodboard loads in isolated iframe
 function MoodboardFrame() {
   return (
-    <div className="-m-4 lg:-m-8 min-h-[calc(100vh-2rem)]">
+    <div className="-mx-4 -mb-4 lg:-m-8 min-h-[calc(100vh-2rem)]">
       <iframe
         src="/moodboard.html"
         title="Moodboard"
@@ -63,7 +69,7 @@ function MoodboardFrame() {
 
 // The backend/email service emails top-level `/rsvp/:token` links (see
 // services/urls.py:rsvp_link). The actual guest flow lives under /guest/*
-// so it can access GuestAuthContext/LanguageProvider — redirect into it
+// so it can access GuestAuthContext — redirect into it
 // rather than duplicating GuestEntry here.
 // Exported for the route-link contract test (see __tests__/routes.test.jsx).
 export function RsvpRedirect() {
@@ -94,29 +100,17 @@ function AdminRouteGuard({ allowRoles, user, element, fallbackTo = '/admin/guest
 function GuestRoutes() {
   const { guest, loading } = useGuestAuth()
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-lg">Loading...</div>
-      </div>
-    )
-  }
+  if (loading) return null
 
   return (
-    <LanguageProvider initialLanguage={guest?.language || 'en'}>
-      <Routes>
-        <Route element={<GuestThemeShell />}>
-          <Route path="login" element={guest ? <Navigate to="/guest" replace /> : <GuestLogin />} />
-          {/* Guest entry point — authenticates with token and redirects to /info */}
-          <Route path="rsvp/:token" element={<GuestEntry />} />
-          <Route element={<GuestLayout />}>
-            <Route index element={guest ? <GuestInfo /> : <Navigate to="/guest/login" replace />} />
-            <Route path="info" element={guest ? <GuestInfo /> : <Navigate to="/guest/login" replace />} />
-          </Route>
-          <Route path="*" element={<NotFoundPage />} />
-        </Route>
-      </Routes>
-    </LanguageProvider>
+    <Routes>
+      <Route path="login" element={guest ? <Navigate to="/guest/info" replace /> : <GuestLogin />} />
+      {/* Personal link: exchanges the token, then shows the page */}
+      <Route path="rsvp/:token" element={<GuestEntry />} />
+      <Route index element={<Navigate to={guest ? '/guest/info' : '/guest/login'} replace />} />
+      <Route path="info" element={guest ? <GuestPage /> : <Navigate to="/guest/login" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
   )
 }
 
@@ -170,6 +164,12 @@ function AppRoutes() {
       {/* ── Public Demo (read-only sample dashboard) ── */}
       <Route path="/demo" element={<DemoPage />} />
 
+      {/* ── Legal pages ── */}
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/imprint" element={<ImprintPage />} />
+      <Route path="/datenschutz" element={<Navigate to="/privacy" replace />} />
+      <Route path="/impressum" element={<Navigate to="/imprint" replace />} />
+
       {/* ── Email verification & password reset (public, no auth required) ── */}
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -195,23 +195,24 @@ function AppRoutes() {
         {/* Planner-visible */}
         <Route path="guests" element={<AdminRouteGuard user={user} allowRoles={['admin', 'planner']} element={<GuestsPage />} />} />
         <Route path="tasks" element={<AdminRouteGuard user={user} allowRoles={['admin', 'planner']} element={<TasksPage />} />} />
-        <Route path="events" element={<AdminRouteGuard user={user} allowRoles={['admin', 'planner']} element={<EventsPage />} />} />
-        <Route path="venues" element={<AdminRouteGuard user={user} allowRoles={['admin', 'planner']} element={<VenuesPage />} />} />
-        <Route path="seating" element={<AdminRouteGuard user={user} allowRoles={['admin', 'planner']} element={<SeatingChartPage />} />} />
-        <Route path="moodboard" element={<AdminRouteGuard user={user} allowRoles={['admin', 'planner']} element={<MoodboardFrame />} />} />
+        <Route path="events" element={<AdminRouteGuard user={user} allowRoles={['admin', 'planner']} element={<Premium name="Timeline" description="Plan the day hour by hour and show guests the parts they need."><EventsPage /></Premium>} />} />
+        <Route path="venues" element={<AdminRouteGuard user={user} allowRoles={['admin', 'planner']} element={<Premium name="Venues" description="Collect, visit and compare places in one list."><VenuesPage /></Premium>} />} />
+        <Route path="seating" element={<AdminRouteGuard user={user} allowRoles={['admin', 'planner']} element={<Premium name="Seating Chart" description="Give everyone a seat by dragging names onto tables."><SeatingChartPage /></Premium>} />} />
+        <Route path="moodboard" element={<AdminRouteGuard user={user} allowRoles={['admin', 'planner']} element={<Premium name="Moodboard" description="Collect pictures, colours and ideas on one board."><MoodboardFrame /></Premium>} />} />
 
         {/* Admin-only */}
         <Route path="wedding" element={<AdminRouteGuard user={user} allowRoles={['admin', 'super_admin']} element={<WeddingManagement />} fallbackTo="/admin/guests" />} />
-        <Route path="images" element={<AdminRouteGuard user={user} allowRoles={['admin', 'super_admin']} element={<ImagesPage />} fallbackTo="/admin/guests" />} />
+        <Route path="images" element={<Navigate to="/admin/website" replace />} />
         <Route path="website" element={<AdminRouteGuard user={user} allowRoles={['admin', 'super_admin']} element={<WebsiteBuilderPage />} fallbackTo="/admin/guests" />} />
-        <Route path="invitations" element={<AdminRouteGuard user={user} allowRoles={['admin', 'super_admin']} element={<InvitationsPage />} fallbackTo="/admin/guests" />} />
-        <Route path="rsvp-reminders" element={<AdminRouteGuard user={user} allowRoles={['admin', 'super_admin']} element={<RSVPRemindersPage />} fallbackTo="/admin/guests" />} />
+        <Route path="invitations" element={<AdminRouteGuard user={user} allowRoles={['admin', 'super_admin']} element={<Premium name="Invitations & Reminders" description="Invite guests by email and remind those who have not answered."><InvitationsPage /></Premium>} fallbackTo="/admin/guests" />} />
+        <Route path="rsvp-reminders" element={<Navigate to="/admin/invitations" replace />} />
         <Route path="costs" element={<AdminRouteGuard user={user} allowRoles={['admin', 'super_admin']} element={<CostsPage />} fallbackTo="/admin/guests" />} />
         <Route path="content" element={<AdminRouteGuard user={user} platformAdminOnly element={<ContentPage />} fallbackTo="/admin/guests" />} />
         <Route path="analytics" element={<AdminRouteGuard user={user} allowRoles={['admin', 'super_admin']} element={<AnalyticsPage />} fallbackTo="/admin/guests" />} />
         <Route path="platform/security" element={<AdminRouteGuard user={user} platformAdminOnly element={<PlatformSecurityPage />} fallbackTo="/admin/guests" />} />
         <Route path="users" element={<AdminRouteGuard user={user} platformAdminOnly element={<UsersPage />} fallbackTo="/admin/guests" />} />
         <Route path="billing" element={<AdminRouteGuard user={user} allowRoles={['admin', 'planner', 'super_admin']} element={<BillingPage />} fallbackTo="/admin/guests" />} />
+        <Route path="settings" element={<AdminRouteGuard user={user} allowRoles={['admin', 'planner', 'super_admin']} element={<SettingsPage />} />} />
         <Route path="setup" element={<AdminRouteGuard user={user} allowRoles={['admin', 'super_admin', 'planner']} element={<QuickSetupPage />} fallbackTo="/admin/guests" />} />
       </Route>
 

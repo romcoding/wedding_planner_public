@@ -3,9 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { 
   DndContext, 
   DragOverlay, 
-  closestCenter,
   pointerWithin,
-  rectIntersection,
   KeyboardSensor, 
   PointerSensor, 
   useSensor, 
@@ -16,6 +14,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import api, { getApiError } from '../../lib/api'
 import { HelpCircle, PlusCircle, Trash, Edit, Users, X, Move, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react'
+import { useToast } from '../../components/ui/Toast'
 import TutorialModal from '../../components/TutorialModal'
 import { useTutorial } from '../../components/useTutorial'
 import seatingChartTutorial from '../../assets/tutorials/seating-chart.json'
@@ -25,12 +24,12 @@ const ROOM_HEIGHT = 1500
 
 const SeatingChartPage = () => {
   const queryClient = useQueryClient()
+  const toast = useToast()
   const tutorial = useTutorial(seatingChartTutorial)
   const [showTableForm, setShowTableForm] = useState(false)
   const [editingTable, setEditingTable] = useState(null)
-  const [selectedTable, setSelectedTable] = useState(null)
-  const [activeId, setActiveId] = useState(null)
-  const [draggedTableId, setDraggedTableId] = useState(null)
+  const [dragged, setDragged] = useState(null) // drag data of the person or table being moved
+  const [picked, setPicked] = useState(null) // person chosen by tap, waiting for a seat
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [isPanning, setIsPanning] = useState(false)
@@ -61,61 +60,55 @@ const SeatingChartPage = () => {
     queryFn: () => api.get('/seating/tables?include_assignments=true').then(res => res.data),
   })
 
-  // NOTE: there is currently no backend endpoint that enumerates unassigned
-  // seatable "members" (a guest plus any named plus-ones from
-  // guests.invitee_names) minus who's already seated — see
-  // AUDIT-FOLLOWUPS.md. This always errors, so the panel below shows an
-  // explicit "not available" state rather than a misleading empty state.
+  // Everyone who still needs a seat, person by person (plus-ones included).
   const { data: unassignedGuests, isError: unassignedGuestsErrored } = useQuery({
     queryKey: ['unassigned-guests'],
     queryFn: () => api.get('/seating/guests/unassigned').then(res => res.data),
     retry: false,
   })
 
-  const createTable = useMutation({
-    mutationFn: (data) => api.post('/seating/tables', data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(['seating-tables'])
-      resetForm()
-      setShowTableForm(false)
-    },
-  })
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['seating-tables'] })
+    queryClient.invalidateQueries({ queryKey: ['unassigned-guests'] })
+  }
+  const onError = (error) => toast.error(getApiError(error, 'That did not work. Please try again.'))
 
-  const updateTable = useMutation({
-    mutationFn: ({ id, data }) => api.put(`/seating/tables/${id}`, data),
+  const saveTable = useMutation({
+    mutationFn: ({ id, data }) => (id ? api.put(`/seating/tables/${id}`, data) : api.post('/seating/tables', data)),
     onSuccess: () => {
-      queryClient.invalidateQueries(['seating-tables'])
+      refresh()
       resetForm()
       setShowTableForm(false)
     },
+    onError,
   })
 
   const deleteTable = useMutation({
     mutationFn: (id) => api.delete(`/seating/tables/${id}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries(['seating-tables'])
-      if (selectedTable === id) setSelectedTable(null)
-    },
+    onSuccess: refresh,
+    onError,
   })
 
+  // The server frees the person's old seat and whoever sat here before, in one step.
   const assignGuest = useMutation({
-    // The real endpoint is nested under the table (POST /seating/tables/{table_id}/assign),
-    // not a flat POST /seating/assignments — every call site already includes
-    // table_id in its payload, so just route it correctly.
     mutationFn: ({ table_id, ...data }) => api.post(`/seating/tables/${table_id}/assign`, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(['seating-tables'])
-      queryClient.invalidateQueries(['unassigned-guests'])
-    },
+    onSuccess: refresh,
+    onError,
   })
 
   const unassignGuest = useMutation({
     mutationFn: (id) => api.delete(`/seating/assignments/${id}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries(['seating-tables'])
-      queryClient.invalidateQueries(['unassigned-guests'])
-    },
+    onSuccess: refresh,
+    onError,
   })
+
+  const seatPerson = (person, tableId, seatNumber) =>
+    assignGuest.mutate({
+      table_id: tableId,
+      seat_number: seatNumber,
+      guest_id: person.guestId,
+      attendee_name: person.attendeeName || null,
+    })
 
   const resetForm = () => {
     setFormData({
@@ -144,231 +137,45 @@ const SeatingChartPage = () => {
 
   const handleSubmitTable = (e) => {
     e.preventDefault()
-    if (editingTable) {
-      updateTable.mutate({ id: editingTable, data: formData })
-    } else {
-      createTable.mutate(formData)
-    }
+    if (editingTable) return saveTable.mutate({ id: editingTable, data: formData })
+    // New tables go to the next free place in a grid, so they never cover each other.
+    const taken = tables || []
+    let slot = 0
+    const spot = (n) => ({ position_x: 100 + (n % 4) * 460, position_y: 100 + Math.floor(n / 4) * 460 })
+    while (
+      slot < 40 &&
+      taken.some((o) => Math.abs(o.position_x - spot(slot).position_x) < 400 && Math.abs(o.position_y - spot(slot).position_y) < 400)
+    ) slot += 1
+    saveTable.mutate({ data: { ...formData, ...spot(slot) } })
   }
 
-  const handleDragStart = (event) => {
-    setActiveId(event.active.id)
-    const activeData = event.active.data.current
-    if (activeData?.type === 'table') {
-      setDraggedTableId(activeData.tableId)
-    }
-  }
+  const handleDragEnd = ({ active, over, delta }) => {
+    const from = active.data.current
+    const to = over?.data.current
+    setDragged(null)
+    setPicked(null)
 
-  const handleDragEnd = (event) => {
-    const { active, over, delta } = event
-    const activeData = active.data.current
-    const overData = over?.data.current
-
-    const personKey = (guestId, attendeeName) => `${guestId || ''}::${attendeeName || ''}`
-
-    // If no drop target, log and return early
-    if (!over) {
-      setActiveId(null)
-      setDraggedTableId(null)
+    if (from?.type === 'table') {
+      const table = tables?.find((o) => o.id === from.tableId)
+      if (!table) return
+      const clamp = (v, max) => Math.round(Math.max(0, Math.min(max, v)))
+      saveTable.mutate({
+        id: table.id,
+        data: {
+          name: table.name, capacity: table.capacity, shape: table.shape,
+          position_x: clamp(table.position_x + delta.x / zoom, ROOM_WIDTH - 200),
+          position_y: clamp(table.position_y + delta.y / zoom, ROOM_HEIGHT - 200),
+        },
+      })
       return
     }
-
-    // Handle table dragging - must check this first to prevent seat assignment
-    if (activeData?.type === 'table') {
-      const tableId = activeData.tableId
-      const table = tables?.find(t => t.id === tableId)
-      if (table && delta) {
-        // Calculate new position based on delta (already in screen coordinates, need to convert to room coordinates)
-        const newX = Math.max(0, Math.min(ROOM_WIDTH - 200, table.position_x + delta.x / zoom))
-        const newY = Math.max(0, Math.min(ROOM_HEIGHT - 200, table.position_y + delta.y / zoom))
-        
-        updateTable.mutate({
-          id: tableId,
-          data: {
-            ...table,
-            position_x: newX,
-            position_y: newY
-          }
-        })
-      }
-      setActiveId(null)
-      setDraggedTableId(null)
-      return
+    if (!from?.guestId) return
+    if (to?.type === 'seat') {
+      if (from.type === 'seat' && from.tableId === to.tableId && from.seatNumber === to.seatNumber) return
+      seatPerson(from, to.tableId, to.seatNumber)
+    } else if (from.type === 'seat' && to?.type === 'unassigned') {
+      unassignGuest.mutate(from.assignmentId)
     }
-
-    // overData already defined above
-
-    // If dragging a guest to a seat
-    if (activeData?.type === 'guest' && overData?.type === 'seat') {
-      const guestId = activeData.guestId
-      const attendeeName = activeData.attendeeName || null
-      if (!guestId) {
-        setActiveId(null)
-        setDraggedTableId(null)
-        return
-      }
-      
-      const tableId = overData.tableId
-      const seatNumber = overData.seatNumber
-      
-      if (!tableId || !seatNumber) {
-        setActiveId(null)
-        setDraggedTableId(null)
-        return
-      }
-
-      // Check if seat is already taken
-      const table = tables?.find(t => t.id === tableId)
-      const seat = table?.assignments?.find(a => a.seat_number === seatNumber)
-      const seatKey = personKey(seat?.guest_id, seat?.attendee_name)
-      const incomingKey = personKey(guestId, attendeeName)
-      
-      // If seat is already taken by a different guest, unassign first
-      if (seat?.guest_id && seatKey !== incomingKey) {
-        // Unassign current guest first, then assign new one
-        unassignGuest.mutate(seat.id, {
-          onSuccess: () => {
-            assignGuest.mutate({
-              table_id: tableId,
-              seat_number: seatNumber,
-              guest_id: guestId,
-              attendee_name: attendeeName
-            }, {
-              onSuccess: () => {
-                queryClient.invalidateQueries(['seating-tables'])
-                queryClient.invalidateQueries(['unassigned-guests'])
-              },
-              onError: (error) => {
-                console.error('Error assigning guest:', error)
-                alert(getApiError(error, 'Failed to assign guest to seat. Please try again.'))
-              }
-            })
-          },
-          onError: (error) => {
-            console.error('Error unassigning guest:', error)
-            alert('Failed to unassign current guest. Please try again.')
-          }
-        })
-      } else if (!seat?.guest_id || seatKey === incomingKey) {
-        // Seat is empty or same guest, just assign/update
-        assignGuest.mutate({
-          table_id: tableId,
-          seat_number: seatNumber,
-          guest_id: guestId,
-          attendee_name: attendeeName
-        }, {
-          onSuccess: (response) => {
-            // Force refresh of tables and unassigned guests
-            queryClient.invalidateQueries(['seating-tables'])
-            queryClient.invalidateQueries(['unassigned-guests'])
-          },
-          onError: (error) => {
-            alert(getApiError(error, 'Failed to assign guest to seat. Please try again.'))
-          }
-        })
-      }
-      setActiveId(null)
-      setDraggedTableId(null)
-      return
-    }
-
-    // guest -> unassigned (noop). Unassigning happens via dragging a seat to the unassigned zone.
-
-    // If dragging a guest from a seat to another seat
-    if (activeData?.type === 'seat' && overData?.type === 'seat') {
-      const activeGuestId = activeData.guestId
-      const activeAttendeeName = activeData.attendeeName || null
-      const activeTableId = activeData.tableId
-      const activeSeatNumber = activeData.seatNumber
-      const overTableId = overData.tableId
-      const overSeatNumber = overData.seatNumber
-
-      if (activeTableId === overTableId && activeSeatNumber === overSeatNumber) {
-        setActiveId(null)
-        setDraggedTableId(null)
-        return
-      }
-
-      // Check if target seat is already taken
-      const overTable = tables?.find(t => t.id === overTableId)
-      const overSeat = overTable?.assignments?.find(a => a.seat_number === overSeatNumber)
-      const overKey = personKey(overSeat?.guest_id, overSeat?.attendee_name)
-      const activeKey = personKey(activeGuestId, activeAttendeeName)
-      
-      // Unassign from old seat
-      const activeTable = tables?.find(t => t.id === activeTableId)
-      const activeSeat = activeTable?.assignments?.find(a => a.seat_number === activeSeatNumber)
-      
-      if (activeSeat?.id) {
-        // If target seat is taken by different guest, unassign it first
-        if (overSeat?.guest_id && overKey !== activeKey) {
-          unassignGuest.mutate(overSeat.id, {
-            onSuccess: () => {
-              // Then unassign from old seat and assign to new
-              unassignGuest.mutate(activeSeat.id, {
-                onSuccess: () => {
-                  assignGuest.mutate({
-                    table_id: overTableId,
-                    seat_number: overSeatNumber,
-                    guest_id: activeGuestId,
-                    attendee_name: activeAttendeeName
-                  }, {
-                    onError: (error) => {
-                      console.error('Error assigning guest:', error)
-                      alert(getApiError(error, 'Failed to move guest. Please try again.'))
-                    }
-                  })
-                }
-              })
-            }
-          })
-        } else {
-          // Target seat is empty or same guest, just move
-          unassignGuest.mutate(activeSeat.id, {
-            onSuccess: () => {
-              assignGuest.mutate({
-                table_id: overTableId,
-                seat_number: overSeatNumber,
-                guest_id: activeGuestId,
-                attendee_name: activeAttendeeName
-              }, {
-                onError: (error) => {
-                  console.error('Error assigning guest:', error)
-                  alert(getApiError(error, 'Failed to move guest. Please try again.'))
-                }
-              })
-            },
-            onError: (error) => {
-              console.error('Error unassigning guest:', error)
-              alert('Failed to unassign guest. Please try again.')
-            }
-          })
-        }
-      }
-    }
-    
-    // If dragging a guest to unassigned area (unassign)
-    if (activeData?.type === 'seat' && overData?.type === 'unassigned') {
-      const activeSeat = tables?.flatMap(t => t.assignments || []).find(a => 
-        a.table_id === activeData.tableId && a.seat_number === activeData.seatNumber
-      )
-      if (activeSeat?.id) {
-        unassignGuest.mutate(activeSeat.id, {
-          onError: (error) => {
-            console.error('Error unassigning guest:', error)
-            alert('Failed to unassign guest. Please try again.')
-          }
-        })
-      }
-    }
-    
-    setActiveId(null)
-    setDraggedTableId(null)
-  }
-
-  const handleDragCancel = () => {
-    setActiveId(null)
-    setDraggedTableId(null)
   }
 
   // Pan handlers
@@ -401,7 +208,7 @@ const SeatingChartPage = () => {
     const rows = [['Table', 'Seat', 'Guest']]
     for (const table of tables || []) {
       for (const a of table.assignments || []) {
-        const name = a.attendee_name || `${a.first_name || ''} ${a.last_name || ''}`.trim() || 'Unknown'
+        const name = a.display_name || 'Guest'
         rows.push([table.name, a.seat_number ?? '', name])
       }
     }
@@ -433,20 +240,6 @@ const SeatingChartPage = () => {
     return <div className="p-6">Loading seating chart...</div>
   }
 
-  const activeGuest = activeId?.startsWith('person-')
-    ? unassignedGuests?.find((p) => `person-${p.id}` === activeId)
-    : null
-
-  const activeSeat = activeId?.startsWith('seat-')
-    ? (() => {
-        const parts = activeId.split('-')
-        const tableId = parseInt(parts[1])
-        const seatNumber = parseInt(parts[2])
-        const table = tables?.find(t => t.id === tableId)
-        return table?.assignments?.find(a => a.seat_number === seatNumber)
-      })()
-    : null
-
   return (
     <div className="p-6">
       <TutorialModal
@@ -454,12 +247,12 @@ const SeatingChartPage = () => {
         onClose={tutorial.close}
         tutorial={seatingChartTutorial}
       />
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Seating Chart</h1>
-          <p className="text-gray-700 mt-1">Drag tables to arrange them, drag guests to assign seats</p>
+          <p className="text-gray-700 mt-1">Drag a person onto a seat, or tap the person and then the seat</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={tutorial.open}
@@ -601,31 +394,19 @@ const SeatingChartPage = () => {
 
       <DndContext
             sensors={sensors}
-            collisionDetection={(args) => {
-              // Use closestCenter as primary - it's more reliable for drag and drop
-              const collisions = closestCenter(args)
-              
-              // If dragging a guest, prioritize seats
-              if (args.active.data.current?.type === 'guest' && collisions.length > 0) {
-                return collisions.sort((a, b) => {
-                  const aData = a.data.current
-                  const bData = b.data.current
-                  // Always prefer seats over anything else
-                  if (aData?.type === 'seat' && bData?.type !== 'seat') return -1
-                  if (bData?.type === 'seat' && aData?.type !== 'seat') return 1
-                  return 0
-                })
-              }
-              
-              return collisions
-            }}
-            onDragStart={handleDragStart}
+            collisionDetection={pointerWithin}
+            onDragStart={({ active }) => setDragged(active.data.current)}
             onDragEnd={handleDragEnd}
-            onDragCancel={handleDragCancel}
+            onDragCancel={() => setDragged(null)}
           >
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
         {/* Unassigned Guests Sidebar */}
-        <UnassignedGuestsDropZone guests={unassignedGuests} activeId={activeId} errored={unassignedGuestsErrored} />
+        <UnassignedGuestsDropZone
+          guests={unassignedGuests}
+          errored={unassignedGuestsErrored}
+          picked={picked}
+          onPick={(person) => setPicked((p) => (p?.memberId === person.memberId ? null : person))}
+        />
 
         {/* Seating Chart Canvas */}
         <div className="lg:col-span-3">
@@ -653,34 +434,27 @@ const SeatingChartPage = () => {
                     table={table}
                     onEdit={handleEditTable}
                     onDelete={deleteTable.mutate}
-                    onSelect={setSelectedTable}
-                    isSelected={selectedTable === table.id}
-                    isDragging={draggedTableId === table.id}
+                    picked={picked}
+                    onSeat={(seatNumber) => {
+                      seatPerson(picked, table.id, seatNumber)
+                      setPicked(null)
+                    }}
                   />
                 ))}
                 {(!tables || tables.length === 0) && (
                   <div className="absolute inset-0 flex items-center justify-center text-gray-500">
                     <div className="text-center">
                       <p className="text-lg mb-2">No tables yet</p>
-                      <p className="text-sm">Click "Add Table" to create your seating chart</p>
+                      <p className="text-sm">Choose “Add Table” to create your seating chart</p>
                     </div>
                   </div>
                 )}
               </div>
             </div>
             <DragOverlay>
-              {activeGuest && (
-                <div className="bg-blue-100 border-2 border-blue-500 rounded-lg p-3 shadow-lg">
-                  <p className="font-medium text-sm text-gray-900">
-                    {activeGuest.display_name || `${activeGuest.guest?.first_name || ''} ${activeGuest.guest?.last_name || ''}`.trim()}
-                  </p>
-                </div>
-              )}
-              {activeSeat && activeSeat.guest && (
-                <div className="bg-green-100 border-2 border-green-500 rounded-lg p-2 shadow-lg">
-                  <p className="font-medium text-xs text-gray-900">
-                    {activeSeat.display_name || `${activeSeat.guest.first_name || ''} ${activeSeat.guest.last_name || ''}`.trim()}
-                  </p>
+              {dragged?.guestId && (
+                <div className="rounded-lg border-2 border-green-600 bg-green-100 p-2 text-sm font-medium text-gray-900 shadow-lg">
+                  {dragged.displayName}
                 </div>
               )}
             </DragOverlay>
@@ -692,46 +466,38 @@ const SeatingChartPage = () => {
 }
 
 // Guest Card Component (Draggable)
-function GuestCard({ guest, isDragging }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging: isSortableDragging } = useDraggable({
-    id: `person-${guest.id}`,
-    data: {
-      type: 'guest',
-      guestId: guest.guest_id,
-      attendeeName: guest.attendee_name,
-      displayName: guest.display_name,
-      memberId: guest.id,
-      guest: guest.guest
-    }
-  })
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition: transform ? 'none' : undefined,
-    opacity: isSortableDragging ? 0.5 : 1,
-    cursor: isSortableDragging ? 'grabbing' : 'grab',
+function GuestCard({ guest, picked, onPick }) {
+  const person = {
+    type: 'guest',
+    guestId: guest.guest_id,
+    attendeeName: guest.attendee_name,
+    displayName: guest.display_name,
+    memberId: guest.id,
   }
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `person-${guest.id}`, data: person })
 
   return (
     <div
       ref={setNodeRef}
-      style={style}
       {...attributes}
       {...listeners}
-      className="bg-blue-50 border-2 border-blue-400 rounded-lg p-3 cursor-grab active:cursor-grabbing hover:bg-blue-100 transition-colors touch-none select-none"
+      onClick={() => onPick(person)}
+      aria-pressed={picked}
+      className={`cursor-grab touch-none select-none rounded-lg border-2 p-3 transition-colors active:cursor-grabbing ${
+        picked ? 'border-green-700 bg-green-100' : 'border-blue-300 bg-blue-50 hover:bg-blue-100'
+      } ${isDragging ? 'opacity-50' : ''}`}
     >
-      <p className="font-medium text-sm text-gray-900 pointer-events-none">
-        {guest.display_name || `${guest.guest?.first_name || ''} ${guest.guest?.last_name || ''}`.trim()}
-      </p>
-      <p className="text-[11px] text-gray-600 pointer-events-none">
-        Invitation #{guest.guest_id}
+      <p className="text-sm font-medium text-gray-900">{guest.display_name}</p>
+      <p className="text-xs text-gray-600">
+        {guest.rsvp_status === 'confirmed' ? 'Coming' : 'No answer yet'}
+        {guest.dietary ? ` · ${guest.dietary}` : ''}
       </p>
     </div>
   )
 }
 
 // Draggable Table Component
-function DraggableTable({ table, onEdit, onDelete, onSelect, isSelected, isDragging }) {
+function DraggableTable({ table, onEdit, onDelete, picked, onSeat }) {
   const assignments = table.assignments || []
   const occupiedSeats = assignments.filter(a => a.guest_id).length
   
@@ -901,7 +667,7 @@ function DraggableTable({ table, onEdit, onDelete, onSelect, isSelected, isDragg
         position: 'absolute',
         left: `${table.position_x}px`,
         top: `${table.position_y}px`,
-        zIndex: isSelected ? 10 : 1,
+        zIndex: 1,
       }}
     >
       {/* Table Container */}
@@ -914,15 +680,9 @@ function DraggableTable({ table, onEdit, onDelete, onSelect, isSelected, isDragg
           borderRadius: tableDimensions.borderRadius,
           position: 'relative',
         }}
-        className={`bg-white border-2 ${isSelected ? 'border-blue-500 shadow-xl' : 'border-gray-300'} p-4 shadow-lg transition-all ${
+        className={`bg-white border-2 border-gray-300 p-4 shadow-lg transition-all ${
           isTableDragging ? 'cursor-grabbing' : ''
         }`}
-        onClick={(e) => {
-          // Don't select if clicking on drag handle or seats
-          if (!isTableDragging && !e.target.closest('.drag-handle') && !e.target.closest('.seat-wrapper')) {
-            onSelect(table.id)
-          }
-        }}
         onMouseDown={(e) => {
           // Only allow table dragging via handle
           if (!e.target.closest('.drag-handle')) {
@@ -984,7 +744,7 @@ function DraggableTable({ table, onEdit, onDelete, onSelect, isSelected, isDragg
       
       {/* Seats positioned around table */}
       <div className="seat-wrapper absolute inset-0 pointer-events-none">
-        {allSeats.map((assignment, index) => {
+        {allSeats.map((assignment) => {
           const position = seatPositions[assignment.seat_number - 1] || { x: 0, y: 0 }
           return (
             <div
@@ -1000,6 +760,7 @@ function DraggableTable({ table, onEdit, onDelete, onSelect, isSelected, isDragg
               <SeatComponent
                 assignment={assignment}
                 tableId={table.id}
+                onSeat={picked ? () => onSeat(assignment.seat_number) : null}
               />
             </div>
           )
@@ -1010,7 +771,7 @@ function DraggableTable({ table, onEdit, onDelete, onSelect, isSelected, isDragg
 }
 
 // Seat Component (Drop Target)
-function SeatComponent({ assignment, tableId }) {
+function SeatComponent({ assignment, tableId, onSeat }) {
   // Always make it droppable
   const { setNodeRef: setDroppableRef, isOver } = useDroppable({
     id: `seat-${tableId}-${assignment.seat_number}`,
@@ -1035,8 +796,7 @@ function SeatComponent({ assignment, tableId }) {
       assignmentId: assignment.id,
       guestId: assignment.guest_id,
       attendeeName: assignment.attendee_name,
-      displayName: assignment.display_name,
-      guest: assignment.guest
+      displayName: assignment.display_name
     },
     disabled: !assignment.guest_id
   })
@@ -1065,8 +825,11 @@ function SeatComponent({ assignment, tableId }) {
       style={style}
       {...(assignment.guest_id ? listeners : {})}
       {...(assignment.guest_id ? attributes : {})}
-      onClick={(e) => e.stopPropagation()}
-      className={`min-w-[60px] min-h-[60px] rounded border-2 flex flex-col items-center justify-center text-xs font-medium transition-all ${
+      onClick={(e) => {
+        e.stopPropagation()
+        onSeat?.()
+      }}
+      className={`w-[60px] h-[60px] overflow-hidden rounded border-2 flex flex-col items-center justify-center text-xs font-medium transition-all ${
         assignment.guest_id
           ? isOver
             ? 'bg-green-200 border-green-500 shadow-lg scale-105'
@@ -1075,7 +838,7 @@ function SeatComponent({ assignment, tableId }) {
             : 'bg-green-100 border-green-400 text-green-800 cursor-move hover:bg-green-200'
           : isOver
           ? 'bg-blue-200 border-blue-500 shadow-lg scale-105 z-50'
-          : 'bg-gray-50 border-gray-300 text-gray-700 cursor-pointer'
+          : `bg-gray-50 text-gray-700 ${onSeat ? 'border-green-600 cursor-pointer' : 'border-gray-300'}`
       }`}
       data-seat-id={`seat-${tableId}-${assignment.seat_number}`}
       data-seat-number={assignment.seat_number}
@@ -1083,8 +846,8 @@ function SeatComponent({ assignment, tableId }) {
     >
       {assignment.guest_id ? (
         <div className="text-center px-1">
-          <div className="font-bold text-[10px] leading-tight line-clamp-2">
-            {assignment.display_name || `${assignment.guest?.first_name || ''} ${assignment.guest?.last_name || ''}`.trim() || 'Guest'}
+          <div className="font-bold text-[11px] leading-tight break-words">
+            {assignment.display_name || 'Guest'}
           </div>
         </div>
       ) : (
@@ -1095,7 +858,7 @@ function SeatComponent({ assignment, tableId }) {
 }
 
 // Unassigned Guests Drop Zone Component
-function UnassignedGuestsDropZone({ guests, activeId, errored }) {
+function UnassignedGuestsDropZone({ guests, errored, picked, onPick }) {
   const { setNodeRef, isOver } = useDroppable({
     id: 'unassigned-guests',
     data: { type: 'unassigned' }
@@ -1106,11 +869,11 @@ function UnassignedGuestsDropZone({ guests, activeId, errored }) {
       <div className="bg-white rounded-lg shadow p-4 sticky top-6">
         <h3 className="font-semibold mb-4 flex items-center gap-2">
           <Users className="w-5 h-5" />
-          Unassigned People ({guests?.length || 0})
+          People without a seat ({guests?.length || 0})
         </h3>
         <div 
           ref={setNodeRef}
-          className={`space-y-2 max-h-[calc(100vh-200px)] overflow-y-auto min-h-[100px] p-2 border-2 border-dashed rounded transition-colors ${
+          className={`space-y-2 max-h-60 lg:max-h-[calc(100vh-200px)] overflow-y-auto min-h-[100px] p-2 border-2 border-dashed rounded transition-colors ${
             isOver ? 'border-blue-500 bg-blue-50' : 'border-gray-300'
           }`}
         >
@@ -1118,14 +881,15 @@ function UnassignedGuestsDropZone({ guests, activeId, errored }) {
             <GuestCard
               key={guest.id}
               guest={guest}
-              isDragging={activeId === `person-${guest.id}`}
+              picked={picked?.memberId === guest.id}
+              onPick={onPick}
             />
           ))}
           {errored && (
-            <p className="text-sm text-gray-500 text-center py-4">Unassigned guest list isn't available right now.</p>
+            <p className="text-sm text-gray-500 text-center py-4">The list could not be loaded. Please reload the page.</p>
           )}
           {!errored && (!guests || guests.length === 0) && (
-            <p className="text-sm text-gray-500 text-center py-4">All guests assigned! Drag guests here to unassign.</p>
+            <p className="text-sm text-gray-500 text-center py-4">Everyone has a seat. Drag someone here to free theirs.</p>
           )}
         </div>
       </div>
