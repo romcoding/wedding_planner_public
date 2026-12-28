@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from auth import create_guest_token
 from middleware import get_db, get_wedding
 from entitlements import enforce_limit, remaining_capacity, limit_reached, get_limit, get_plan
-from services.urls import rsvp_link as _rsvp_link
+from services.urls import frontend_url as _frontend_url, rsvp_link as _rsvp_link
 
 from db import row_to_dict, rows_to_list
 
@@ -19,7 +19,8 @@ router = APIRouter()
 class CreateGuestBody(BaseModel):
     first_name: str
     last_name: str
-    email: str
+    # Optional: grandparents and plus-ones often have none (stored as "").
+    email: str | None = ""
     phone: str | None = None
     rsvp_status: str | None = "pending"
     overnight_stay: bool | None = False
@@ -247,8 +248,7 @@ async def create_guest(
     _check_status(body.rsvp_status)
     _check_text(body)
     await enforce_limit(db, wedding, "max_guests")
-    import os
-    frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+    frontend_url = _frontend_url()
     wedding_id = wedding["id"]
     guest_id = str(uuid.uuid4())
     token = secrets.token_urlsafe(32)
@@ -260,7 +260,7 @@ async def create_guest(
         "registered_at, updated_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))"
     ).bind(
-        guest_id, wedding_id, body.first_name, body.last_name, body.email,
+        guest_id, wedding_id, body.first_name, body.last_name, (body.email or "").strip(),
         body.phone, token, body.rsvp_status or "pending",
         int(body.overnight_stay or False), body.number_of_guests or 1,
         json.dumps(body.invitee_names) if body.invitee_names else None,
@@ -283,8 +283,7 @@ async def get_guests(
     request: Request = None,
 ):
     db = await get_db(request)
-    import os
-    frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+    frontend_url = _frontend_url()
     wedding_id = wedding["id"]
 
     sql = "SELECT * FROM guests WHERE wedding_id = ?"
@@ -447,7 +446,7 @@ async def import_guests_csv(
     if not reader.fieldnames:
         raise HTTPException(400, "CSV has no header row")
 
-    required = {"first_name", "last_name", "email"}
+    required = {"first_name", "last_name"}
     missing = required - {h.strip() for h in reader.fieldnames}
     if missing:
         raise HTTPException(
@@ -456,8 +455,7 @@ async def import_guests_csv(
         )
 
     db = await get_db(request)
-    import os
-    frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+    frontend_url = _frontend_url()
 
     # Plan limit: stop at the limit and report what was left out.
     remaining = await remaining_capacity(db, wedding, "max_guests")
@@ -465,10 +463,15 @@ async def import_guests_csv(
     if remaining is not None and remaining <= 0:
         raise limit_reached(limit, "guests")
 
+    # Duplicate check: by email, or by full name for guests without an email.
+    def _dup_key(email: str, first: str, last: str) -> str:
+        email = (email or "").strip().lower()
+        return email or "name:" + _norm(f"{first or ''} {last or ''}")
+
     existing = {
-        (r.get("email") or "").strip().lower()
+        _dup_key(r.get("email"), r.get("first_name"), r.get("last_name"))
         for r in rows_to_list(await db.prepare(
-            "SELECT email FROM guests WHERE wedding_id = ?").bind(wedding["id"]).all())
+            "SELECT email, first_name, last_name FROM guests WHERE wedding_id = ?").bind(wedding["id"]).all())
     }
 
     created = 0
@@ -480,10 +483,10 @@ async def import_guests_csv(
         first_name = (row.get("first_name") or "").strip()
         last_name = (row.get("last_name") or "").strip()
         email = (row.get("email") or "").strip()
-        if not first_name or not last_name or not email:
+        if not first_name or not last_name:
             errors.append({
                 "row": index,
-                "error": "first_name, last_name and email are required",
+                "error": "first_name and last_name are required",
             })
             continue
 
@@ -492,7 +495,7 @@ async def import_guests_csv(
             errors.append({"row": index, "error": f"rsvp_status must be one of: {', '.join(RSVP_STATUSES)}"})
             continue
 
-        if email.lower() in existing:
+        if _dup_key(email, first_name, last_name) in existing:
             skipped_duplicates.append({"row": index, "email": email})
             continue
 
@@ -536,7 +539,7 @@ async def import_guests_csv(
                 (row.get("language") or "en").strip() or "en",
             ).run()
             created += 1
-            existing.add(email.lower())
+            existing.add(_dup_key(email, first_name, last_name))
         except Exception as exc:  # pragma: no cover - DB-specific error surface
             errors.append({"row": index, "error": str(exc)})
 
@@ -558,8 +561,7 @@ async def get_guest(
     request: Request = None,
 ):
     db = await get_db(request)
-    import os
-    frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+    frontend_url = _frontend_url()
     guest_raw = await db.prepare(
         "SELECT * FROM guests WHERE id = ? AND wedding_id = ?"
     ).bind(guest_id, wedding["id"]).first()

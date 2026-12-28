@@ -4,8 +4,8 @@ import { useAuth } from '../contexts/AuthContext'
 import { useWedding } from '../contexts/WeddingContext'
 import AIPanel from '../components/AIPanel'
 import { ASSISTANT_NAME } from '../lib/brand'
-import { AI_ENABLED } from '../config/edition'
-import { hasFeature, FEATURE_MIN_PLAN, PLAN_ORDER, PLAN_NAMES } from '../lib/planFeatures'
+import { AI_ENABLED, SHORT_NAME } from '../config/edition'
+import { hasFeature, FEATURE_MIN_PLAN, PLAN_NAMES } from '../lib/planFeatures'
 import {
   Users,
   CheckSquare,
@@ -18,7 +18,6 @@ import {
   LogOut,
   MapPin,
   Grid3x3,
-  Bell,
   Shield,
   Palette,
   Menu,
@@ -30,6 +29,7 @@ import {
   Crown,
   Lock,
   Globe,
+  Settings,
 } from 'lucide-react'
 
 const PLAN_BADGE = {
@@ -69,6 +69,7 @@ export default function AdminLayout() {
         { path: '/admin/venues', icon: MapPin, label: 'Venues', featureKey: 'venue' },
         { path: '/admin/tasks', icon: CheckSquare, label: 'Tasks', featureKey: 'tasks' },
         { path: '/admin/billing', icon: CreditCard, label: 'Billing', featureKey: 'dashboard' },
+        { path: '/admin/settings', icon: Settings, label: 'Settings', featureKey: 'dashboard' },
       ]
     : [
         { path: '/admin/wedding', icon: Heart, label: 'Wedding Management', featureKey: 'dashboard' },
@@ -76,8 +77,7 @@ export default function AdminLayout() {
         { path: '/admin/guests', icon: Users, label: 'Guest Management', featureKey: 'guests' },
         { path: '/admin/moodboard', icon: Palette, label: 'Moodboard', featureKey: 'moodboard' },
         { path: '/admin/seating', icon: Grid3x3, label: 'Seating Chart', featureKey: 'seating' },
-        { path: '/admin/rsvp-reminders', icon: Bell, label: 'RSVP Reminders', featureKey: 'rsvp_reminders' },
-        { path: '/admin/invitations', icon: Mail, label: 'Invitations', featureKey: 'invitations' },
+        { path: '/admin/invitations', icon: Mail, label: 'Invitations & Reminders', featureKey: 'invitations' },
         { path: '/admin/events', icon: Calendar, label: 'Timeline', featureKey: 'events' },
         { path: '/admin/venues', icon: MapPin, label: 'Venues', featureKey: 'venue' },
         { path: '/admin/website', icon: Globe, label: 'Wedding Website', featureKey: 'website' },
@@ -97,6 +97,7 @@ export default function AdminLayout() {
             ]
           : []),
         { path: '/admin/billing', icon: CreditCard, label: 'Billing', featureKey: 'dashboard' },
+        { path: '/admin/settings', icon: Settings, label: 'Settings', featureKey: 'dashboard' },
       ]
 
   return (
@@ -121,7 +122,7 @@ export default function AdminLayout() {
           <div className="p-5 border-b">
             <div className="flex items-center gap-2 mb-1">
               <Heart className="w-5 h-5 text-rose-500 fill-rose-500" />
-              <h1 className="text-lg font-bold text-gray-900">Wedding Planner</h1>
+              <h1 className="text-lg font-bold text-gray-900">{SHORT_NAME}</h1>
             </div>
             {wedding ? (
               <div>
@@ -246,7 +247,7 @@ export default function AdminLayout() {
 
       {/* Main Content */}
       <div className="lg:ml-64">
-        <div className="p-4 lg:p-8">
+        <div className="p-4 pt-20 lg:p-8">
           <Outlet />
         </div>
       </div>

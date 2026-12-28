@@ -297,7 +297,8 @@ async def create_checkout_session(
             "UPDATE weddings SET stripe_customer_id = ?, updated_at = datetime('now') WHERE id = ?"
         ).bind(customer_id, wedding_id).run()
 
-    frontend_url = _env("FRONTEND_URL", "http://localhost:5173")
+    from services.urls import frontend_url as _frontend_url
+    frontend_url = _frontend_url()
     success_url = body.success_url or (
         f"{frontend_url}/admin/billing?session_id={{CHECKOUT_SESSION_ID}}&status=success"
     )
@@ -604,7 +605,8 @@ async def billing_portal(
     if not customer_id:
         raise HTTPException(404, "No Stripe customer found. Please subscribe to a plan first.")
 
-    frontend_url = _env("FRONTEND_URL", "http://localhost:5173")
+    from services.urls import frontend_url as _frontend_url
+    frontend_url = _frontend_url()
     portal = await _stripe_post(
         "/billing_portal/sessions",
         {"customer": customer_id, "return_url": f"{frontend_url}/admin/billing"},

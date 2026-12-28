@@ -13,6 +13,8 @@ import {
   Heart,
 } from 'lucide-react'
 import api from '../lib/api'
+import { formatLocalDate } from '../lib/dates'
+import { formatMoney } from './admin/WeddingManagement'
 
 const PALETTE = {
   bg: '#FAFAF8',
@@ -81,39 +83,33 @@ function TaskRow({ task }) {
         </span>
       </div>
       <span className="text-xs" style={{ color: '#7a7264' }}>
-        {task.due_date}
+        {formatLocalDate(task.due_date, undefined, { day: 'numeric', month: 'short' })}
       </span>
     </div>
   )
 }
 
-function CostRow({ cost }) {
+function CostRow({ cost, currency }) {
   const variance = cost.actual != null && cost.estimated != null ? cost.actual - cost.estimated : 0
   return (
     <div
-      className="grid grid-cols-12 gap-3 rounded-xl px-4 py-3 items-center"
+      className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl px-4 py-3"
       style={{ background: '#fff', border: '1px solid #EAE3D6' }}
     >
-      <div className="col-span-4 font-medium" style={{ color: PALETTE.fg }}>{cost.name}</div>
-      <div className="col-span-3 text-sm" style={{ color: '#7a7264' }}>{cost.category}</div>
-      <div className="col-span-2 text-sm text-right" style={{ color: PALETTE.fg }}>
-        €{(cost.estimated || 0).toLocaleString()}
+      <div className="min-w-0">
+        <div className="font-medium" style={{ color: PALETTE.fg }}>{cost.name}</div>
+        <div className="text-sm" style={{ color: '#6b6456' }}>{cost.category}</div>
       </div>
-      <div className="col-span-2 text-sm text-right" style={{ color: PALETTE.fg }}>
-        {cost.actual != null ? `€${cost.actual.toLocaleString()}` : '—'}
-      </div>
-      <div
-        className="col-span-1 text-xs text-right font-medium"
-        style={{
-          color:
-            variance > 0
-              ? '#9B2C2C'
-              : variance < 0
-                ? PALETTE.secondary
-                : '#7a7264',
-        }}
-      >
-        {variance === 0 ? '' : variance > 0 ? `+€${variance}` : `−€${Math.abs(variance)}`}
+      <div className="text-sm sm:text-right" style={{ color: PALETTE.fg }}>
+        <div>
+          {cost.actual != null ? `Paid ${formatMoney(cost.actual, currency)}` : 'Not paid yet'}
+          {variance !== 0 && (
+            <span className="ml-2 font-medium" style={{ color: variance > 0 ? '#9B2C2C' : PALETTE.secondary }}>
+              {variance > 0 ? '+' : '−'}{Math.abs(variance)}
+            </span>
+          )}
+        </div>
+        <div style={{ color: '#6b6456' }}>Planned {formatMoney(cost.estimated, currency)}</div>
       </div>
     </div>
   )
@@ -147,17 +143,12 @@ export default function DemoPage() {
         fontFamily: '"DM Sans", -apple-system, sans-serif',
       }}
     >
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap"
-      />
-
       {/* Banner */}
       <div style={{ background: PALETTE.secondary, color: '#fff' }}>
         <div className="max-w-6xl mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm flex items-center gap-2">
             <Sparkles className="w-4 h-4" style={{ color: PALETTE.primary }} />
-            <span>You're viewing a demo — none of this data is saved.</span>
+            <span>You’re viewing a demo — none of this data is saved.</span>
           </p>
           <Link
             to="/auth?tab=register"
@@ -184,7 +175,7 @@ export default function DemoPage() {
         </h1>
         {wedding && (
           <p className="mt-2 text-[16px]" style={{ color: '#4a4a4a' }}>
-            {wedding.location} · {wedding.wedding_date}
+            {wedding.location} · {formatLocalDate(wedding.wedding_date)}
           </p>
         )}
         {error && (
@@ -193,7 +184,7 @@ export default function DemoPage() {
       </header>
 
       {/* Tabs */}
-      <nav className="max-w-6xl mx-auto px-6 mt-10 flex gap-1 overflow-x-auto" aria-label="Demo sections">
+      <nav className="max-w-6xl mx-auto px-6 mt-10 flex flex-wrap gap-1" aria-label="Demo sections">
         {TABS.map((t) => {
           const Icon = t.icon
           const active = tab === t.id
@@ -219,7 +210,7 @@ export default function DemoPage() {
       <section className="max-w-6xl mx-auto px-6 mt-6 space-y-8">
         {/* Stats — always visible */}
         {analytics && (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <StatCard label="Guests" value={analytics.total_guests} />
             <StatCard label="Confirmed" value={analytics.confirmed} tone={PALETTE.secondary} />
             <StatCard label="Pending" value={analytics.pending} tone={PALETTE.primary} />
@@ -253,7 +244,7 @@ export default function DemoPage() {
               </div>
               <div className="space-y-2">
                 {costs.slice(0, 4).map((c) => (
-                  <CostRow key={c.id} cost={c} />
+                  <CostRow key={c.id} cost={c} currency={wedding?.currency} />
                 ))}
               </div>
             </div>
@@ -292,15 +283,8 @@ export default function DemoPage() {
 
         {tab === 'budget' && (
           <div className="space-y-2">
-            <div className="grid grid-cols-12 gap-3 text-xs uppercase tracking-wide px-4" style={{ color: '#7a7264' }}>
-              <div className="col-span-4">Item</div>
-              <div className="col-span-3">Category</div>
-              <div className="col-span-2 text-right">Estimated</div>
-              <div className="col-span-2 text-right">Actual</div>
-              <div className="col-span-1 text-right">Δ</div>
-            </div>
             {costs.map((c) => (
-              <CostRow key={c.id} cost={c} />
+              <CostRow key={c.id} cost={c} currency={wedding?.currency} />
             ))}
           </div>
         )}

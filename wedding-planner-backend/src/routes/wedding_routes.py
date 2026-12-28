@@ -6,6 +6,7 @@ from auth import require_couple_auth
 from middleware import get_db, get_wedding
 from entitlements import get_plan, get_limit, get_limits
 
+from routes.guest_auth_routes import published_site_slug
 from db import row_to_dict, rows_to_list
 
 router = APIRouter()
@@ -196,5 +197,5 @@ async def get_wedding_by_slug(slug: str, request: Request):
         "partner_two_name": w.get("partner_two_name"),
         "wedding_date": w.get("wedding_date"),
         "location": w.get("location"),
-        "plan": w.get("plan"),
+        "website_slug": await published_site_slug(db, w["id"]),
     }

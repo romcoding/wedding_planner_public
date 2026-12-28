@@ -39,6 +39,7 @@ from routes.geo_routes import router as geo_router
 from errors import register_exception_handlers
 from public_cors import PublicRsvpCORSMiddleware
 from cors_config import DynamicCORSMiddleware, is_allowed_origin
+from services.urls import EditionMiddleware
 
 class Default(WorkerEntrypoint):
     async def fetch(self, request):
@@ -172,6 +173,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Emails and redirects point at the edition (Wedi / full) the request came from.
+app.add_middleware(EditionMiddleware)
 
 # Installed AFTER (i.e. OUTSIDE) CORSMiddleware so it runs first on the request
 # and last on the response: it serves ONLY /api/public/rsvp/* with a permissive,

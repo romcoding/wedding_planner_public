@@ -157,12 +157,12 @@ export default function OnboardingWizard() {
     let created = 0
     try {
       for (const g of guests) {
-        if (!g.first_name?.trim() || !g.email?.trim()) continue
+        if (!g.first_name?.trim()) continue
         try {
           await api.post('/guests', {
             first_name: g.first_name.trim(),
             last_name: (g.last_name || '').trim(),
-            email: g.email.trim(),
+            email: g.email?.trim() || undefined,
             dietary_restrictions: g.dietary_restrictions?.trim() || undefined,
             rsvp_status: 'pending',
           })
@@ -207,10 +207,6 @@ export default function OnboardingWizard() {
         fontFamily: '"DM Sans", -apple-system, sans-serif',
       }}
     >
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap"
-      />
 
       <div className="w-full max-w-2xl">
         {/* Brand */}
@@ -382,7 +378,7 @@ export default function OnboardingWizard() {
                     />
                     <input
                       type="email"
-                      placeholder="email@example.com"
+                      placeholder="Email (optional)"
                       value={g.email}
                       onChange={(e) => setGuestField(i, 'email', e.target.value)}
                       className="col-span-4 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2"

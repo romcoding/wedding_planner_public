@@ -5,7 +5,7 @@ import os
 import html as _html
 import logging
 
-from services.urls import rsvp_link
+from services.urls import frontend_url as _frontend_url, product_name, rsvp_link
 
 logger = logging.getLogger(__name__)
 
@@ -20,11 +20,11 @@ def _from_address() -> str:
     """
     explicit = os.environ.get("FROM_EMAIL", "").strip()
     if explicit:
-        return explicit if "<" in explicit else f"Wedding OS <{explicit}>"
+        return explicit if "<" in explicit else f"{product_name()} <{explicit}>"
     domain = os.environ.get("RESEND_SENDER_DOMAIN", "").strip()
     if domain:
-        return f"Wedding OS <noreply@{domain}>"
-    return "Wedding OS <onboarding@resend.dev>"
+        return f"{product_name()} <noreply@{domain}>"
+    return f"{product_name()} <onboarding@resend.dev>"
 
 
 def _unsubscribe_footer() -> str:
@@ -32,26 +32,36 @@ def _unsubscribe_footer() -> str:
     return (
         '<p style="color: #999; font-size: 12px; text-align: center; margin-top: 32px; '
         'line-height: 1.6;">'
-        "You're receiving this because you have an active Wedding OS workspace. "
+        f"You're receiving this because you have an active {product_name()} workspace. "
         "If this wasn't you, you can safely ignore the email."
         "</p>"
     )
 
 
-async def _send_via_resend(to: str, subject: str, html: str) -> bool:
+async def _send_via_resend(to: str, subject: str, html: str, reply_to: str | None = None,
+                           sender_name: str | None = None) -> bool:
     """Send email via Resend API using httpx."""
     resend_api_key = os.environ.get("RESEND_API_KEY", "")
     from_email = _from_address()
     if not resend_api_key:
         logger.error(f"[email] RESEND_API_KEY not set, skipping email to {to}")
         return False
+    if sender_name:
+        # Guests should see who it is from; the address itself stays ours.
+        address = from_email.split("<")[-1].rstrip("> ")
+        clean = "".join(ch for ch in sender_name if ch.isprintable() and ch not in '<>"').strip()[:80]
+        if clean:
+            from_email = f'"{clean}" <{address}>'
+    payload = {"from": from_email, "to": [to], "subject": subject, "html": html}
+    if reply_to:
+        payload["reply_to"] = reply_to
     try:
         import httpx
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.post(
                 "https://api.resend.com/emails",
                 headers={"Authorization": f"Bearer {resend_api_key}", "Content-Type": "application/json"},
-                json={"from": from_email, "to": [to], "subject": subject, "html": html},
+                json=payload,
             )
         if response.status_code >= 400:
             logger.error(
@@ -67,10 +77,10 @@ async def _send_via_resend(to: str, subject: str, html: str) -> bool:
 
 async def send_welcome_email(email: str, couple_name: str, slug: str) -> bool:
     """Send welcome email to a newly registered couple."""
-    frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+    frontend_url = _frontend_url()
     dashboard_url = f"{frontend_url}/admin/wedding"
     portal_url = f"{frontend_url}/w/{slug}"
-    subject = f"Welcome to Wedding Planner, {couple_name}!"
+    subject = f"Welcome to {product_name()}, {couple_name}!"
     safe_couple = _html.escape(couple_name or "")
     html = f"""
     <!DOCTYPE html>
@@ -78,7 +88,7 @@ async def send_welcome_email(email: str, couple_name: str, slug: str) -> bool:
     <body style="font-family: -apple-system, sans-serif; max-width: 600px; margin: 0 auto; padding: 40px 20px;">
       <div style="text-align: center; margin-bottom: 32px;">
         <h1 style="color: #d63384; font-size: 32px; margin: 0;">💍 Welcome!</h1>
-        <p style="color: #666; font-size: 18px; margin-top: 8px;">Your wedding OS is ready</p>
+        <p style="color: #666; font-size: 18px; margin-top: 8px;">Your planning space is ready</p>
       </div>
       <p style="color: #333; font-size: 16px; line-height: 1.6;">
         Congratulations, {safe_couple}! Your wedding planning dashboard is set up and ready to go.
@@ -100,7 +110,7 @@ async def send_welcome_email(email: str, couple_name: str, slug: str) -> bool:
         </a>
       </div>
       <p style="color: #999; font-size: 14px; text-align: center; margin-top: 32px;">
-        Wedding Planner
+        {product_name()}
       </p>
     </body>
     </html>
@@ -125,7 +135,7 @@ async def send_plan_upgrade_email(email: str, couple_name: str, new_plan: str) -
         Enjoy your new features!
       </p>
       <p style="color: #999; font-size: 14px; text-align: center; margin-top: 32px;">
-        Wedding Planner
+        {product_name()}
       </p>
     </body>
     </html>
@@ -135,9 +145,9 @@ async def send_plan_upgrade_email(email: str, couple_name: str, new_plan: str) -
 
 async def send_verification_email(email: str, couple_name: str, token: str) -> bool:
     """Send email-verification link to a newly registered couple."""
-    frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+    frontend_url = _frontend_url()
     verify_url = f"{frontend_url}/verify-email?token={token}"
-    subject = "Verify your Wedding Planner email"
+    subject = f"Confirm your email for {product_name()}"
     safe_couple = _html.escape(couple_name or "")
     html = f"""
     <!DOCTYPE html>
@@ -149,7 +159,7 @@ async def send_verification_email(email: str, couple_name: str, token: str) -> b
       </div>
       <p style="color: #333; font-size: 16px; line-height: 1.6;">Hi {safe_couple},</p>
       <p style="color: #555; font-size: 16px; line-height: 1.6;">
-        Click the button below to verify your email address and activate your Wedding Planner account.
+        Click the button below to verify your email address and activate your {product_name()} account.
         The link expires in <strong>24 hours</strong>.
       </p>
       <div style="text-align: center; margin: 32px 0;">
@@ -173,9 +183,9 @@ async def send_verification_email(email: str, couple_name: str, token: str) -> b
 
 async def send_password_reset_email(email: str, user_name: str, token: str) -> bool:
     """Send a password-reset link."""
-    frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+    frontend_url = _frontend_url()
     reset_url = f"{frontend_url}/reset-password?token={token}"
-    subject = "Reset your Wedding Planner password"
+    subject = f"Reset your {product_name()} password"
     safe_name = _html.escape(user_name or "")
     html = f"""
     <!DOCTYPE html>
@@ -216,7 +226,7 @@ async def send_rsvp_notification_email(
     wedding_date: str | None = None,
 ) -> bool:
     """Notify the couple/admin that a guest just responded to their invitation."""
-    frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+    frontend_url = _frontend_url()
     guest_list_url = f"{frontend_url}/admin/guests"
 
     status_label = (rsvp_status or "").strip().lower()
@@ -278,7 +288,7 @@ async def send_upgrade_confirmation_email(email: str, couple_names: str, plan_ty
         f'<li style="margin: 6px 0;">{p}</li>' for p in perks
     )
 
-    frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+    frontend_url = _frontend_url()
     dashboard_url = f"{frontend_url}/admin/billing"
     subject = "You're now on Premium! 🎉"
     html = f"""
@@ -317,7 +327,7 @@ send_plan_upgrade_email = send_upgrade_confirmation_email
 
 async def send_subscription_cancelled_email(email: str, user_name: str) -> bool:
     """Notify the couple that their paid plan was cancelled and they're back on Free."""
-    frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+    frontend_url = _frontend_url()
     billing_url = f"{frontend_url}/admin/billing"
     subject = "Your subscription was cancelled"
     html = f"""
@@ -326,7 +336,7 @@ async def send_subscription_cancelled_email(email: str, user_name: str) -> bool:
     <body style="font-family: -apple-system, sans-serif; max-width: 600px; margin: 0 auto; padding: 40px 20px; background:#FAFAF8;">
       <h1 style="color: #2D4A3E; font-size: 24px; margin: 0 0 16px;">Subscription cancelled</h1>
       <p style="color: #1A1A1A; font-size: 16px; line-height: 1.6;">
-        Hi {_html.escape(user_name) if user_name else "there"}, your Wedding OS subscription has been cancelled and
+        Hi {_html.escape(user_name) if user_name else "there"}, your {product_name()} subscription has been cancelled and
         your workspace has been moved back to the <strong>Free</strong> plan.
       </p>
       <p style="color: #333; font-size: 15px; line-height: 1.6;">
@@ -448,3 +458,51 @@ async def send_invitation_email(
         """
 
     return await _send_via_resend(email, subject, html)
+
+
+async def send_guest_message_email(
+    email: str,
+    guest_name: str,
+    subject: str,
+    message: str,
+    link: str,
+    button_label: str,
+    couple_name: str = "",
+    reply_to: str | None = None,
+) -> bool:
+    """Couple-written invitation or reminder to one guest.
+
+    ``message`` is plain text: ``{guest_name}`` and ``{rsvp_link}`` are replaced,
+    everything is escaped, and the RSVP button is always added, so a couple can
+    never forget the link. Replies go to the couple, not to us.
+    """
+    def fill(text: str) -> str:
+        return (text or "").replace("{guest_name}", guest_name or "").replace("{rsvp_link}", link)
+
+    paragraphs = "".join(
+        f'<p style="color:#1A1A1A;font-size:16px;line-height:1.7;margin:0 0 16px;">'
+        f"{_html.escape(part.strip()).replace(chr(10), '<br>')}</p>"
+        for part in fill(message).split("\n\n") if part.strip()
+    )
+    safe_link = _html.escape(link)
+    html = f"""
+    <!DOCTYPE html>
+    <html>
+    <body style="font-family: -apple-system, 'Segoe UI', sans-serif; max-width: 560px; margin: 0 auto; padding: 40px 20px; background:#FAFAF8;">
+      {paragraphs}
+      <div style="text-align: center; margin: 32px 0;">
+        <a href="{safe_link}"
+           style="background: #2D4A3E; color: white; padding: 14px 32px; border-radius: 8px;
+                  text-decoration: none; font-weight: 600; font-size: 16px; display: inline-block;">
+          {_html.escape(button_label)}
+        </a>
+      </div>
+      <p style="color:#888; font-size:12px; text-align:center;">
+        <a href="{safe_link}" style="color:#888;">{safe_link}</a>
+      </p>
+    </body>
+    </html>
+    """
+    clean_subject = " ".join(fill(subject).split())[:200]
+    return await _send_via_resend(email, clean_subject, html, reply_to=reply_to,
+                                  sender_name=couple_name or None)

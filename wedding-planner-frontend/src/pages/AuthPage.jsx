@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import { SHORT_NAME } from '../config/edition'
 
 const COMMON_PASSWORDS = new Set([
   'password', 'password1', 'password123', '12345678', '123456789',
@@ -41,7 +42,7 @@ function PasswordStrengthMeter({ password }) {
       <p className={`text-xs ${score <= 1 ? 'text-red-500' : score === 2 ? 'text-yellow-600' : score === 3 ? 'text-blue-600' : 'text-green-600'}`}>
         {label}
         {score < 3 && password.length >= 8 && (
-          <span className="text-gray-400"> — try adding uppercase, numbers or symbols</span>
+          <span className="text-gray-600"> — try adding uppercase, numbers or symbols</span>
         )}
       </p>
     </div>
@@ -54,7 +55,7 @@ function FieldError({ message }) {
 }
 
 function inputClass(hasError) {
-  return `w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-pink-300 focus:border-transparent text-gray-900 ${
+  return `w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-[#C4956A] focus:border-transparent text-gray-900 ${
     hasError ? 'border-red-400 bg-red-50' : 'border-gray-300 bg-white'
   }`
 }
@@ -257,12 +258,13 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-pink-50 to-purple-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#F5EFE8] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="text-5xl mb-3">💍</div>
-          <h1 className="text-3xl font-bold text-gray-900">Wedding Planner</h1>
-          <p className="text-gray-500 mt-1">AI Wedding OS</p>
+          <h1>
+            <Link to="/" className="font-display text-4xl text-[#2D4A3E]">{SHORT_NAME}</Link>
+          </h1>
+          <p className="text-gray-600 mt-1">Plan your wedding in one calm place</p>
         </div>
 
         <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
@@ -271,7 +273,7 @@ export default function AuthPage() {
               onClick={() => handleTabChange('login')}
               className={`flex-1 py-4 text-sm font-semibold transition-colors ${
                 tab === 'login'
-                  ? 'text-pink-600 border-b-2 border-pink-500 bg-pink-50'
+                  ? 'text-[#2D4A3E] border-b-2 border-[#C4956A] bg-[#FBF8F3]'
                   : 'text-gray-500 hover:text-gray-700'
               }`}
             >
@@ -281,7 +283,7 @@ export default function AuthPage() {
               onClick={() => handleTabChange('register')}
               className={`flex-1 py-4 text-sm font-semibold transition-colors ${
                 tab === 'register'
-                  ? 'text-pink-600 border-b-2 border-pink-500 bg-pink-50'
+                  ? 'text-[#2D4A3E] border-b-2 border-[#C4956A] bg-[#FBF8F3]'
                   : 'text-gray-500 hover:text-gray-700'
               }`}
             >
@@ -313,7 +315,7 @@ export default function AuthPage() {
                         type="button"
                         onClick={handleResendFromLogin}
                         disabled={resendStatus === 'sending'}
-                        className="text-pink-700 font-semibold underline hover:no-underline disabled:opacity-60"
+                        className="text-[#8A5F38] font-semibold underline hover:no-underline disabled:opacity-60"
                       >
                         {resendStatus === 'sending' ? 'Sending…' : 'Resend verification email'}
                       </button>
@@ -348,7 +350,7 @@ export default function AuthPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-3 bg-gradient-to-r from-pink-500 to-purple-500 text-white font-semibold rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
+                  className="w-full py-3 bg-[#2D4A3E] text-white font-semibold rounded-lg hover:bg-[#223a30] transition-opacity disabled:opacity-50"
                 >
                   {loading ? 'Signing in…' : 'Sign in'}
                 </button>
@@ -358,7 +360,7 @@ export default function AuthPage() {
                     <button
                       type="button"
                       onClick={() => handleTabChange('register')}
-                      className="text-pink-600 font-medium hover:underline"
+                      className="text-[#8A5F38] font-medium hover:underline"
                     >
                       Create account
                     </button>
@@ -366,7 +368,7 @@ export default function AuthPage() {
                   <button
                     type="button"
                     onClick={() => { setShowForgot(true); setGlobalError('') }}
-                    className="text-gray-400 hover:text-pink-600 transition-colors"
+                    className="text-gray-600 hover:text-[#8A5F38] transition-colors"
                   >
                     Forgot password?
                   </button>
@@ -380,7 +382,7 @@ export default function AuthPage() {
                 <button
                   type="button"
                   onClick={() => { setShowForgot(false); setForgotStatus(''); setForgotError('') }}
-                  className="text-sm text-gray-400 hover:text-gray-600"
+                  className="text-sm text-gray-600 hover:text-gray-600"
                 >
                   ← Back to sign in
                 </button>
@@ -389,13 +391,13 @@ export default function AuthPage() {
                   <div className="text-center py-4 space-y-3">
                     <p className="text-4xl">📬</p>
                     <p className="text-sm text-gray-600">
-                      If <strong>{forgotEmail}</strong> is registered, we've sent a reset link.
+                      If <strong>{forgotEmail}</strong> is registered, we’ve sent a reset link.
                       Check your inbox — the link expires in 1 hour.
                     </p>
                     <button
                       type="button"
                       onClick={() => { setShowForgot(false); setForgotStatus('') }}
-                      className="text-sm text-pink-600 font-medium hover:underline"
+                      className="text-sm text-[#8A5F38] font-medium hover:underline"
                     >
                       Back to sign in →
                     </button>
@@ -419,7 +421,7 @@ export default function AuthPage() {
                     <button
                       type="submit"
                       disabled={loading}
-                      className="w-full py-3 bg-gradient-to-r from-pink-500 to-purple-500 text-white font-semibold rounded-lg hover:opacity-90 disabled:opacity-50"
+                      className="w-full py-3 bg-[#2D4A3E] text-white font-semibold rounded-lg hover:bg-[#223a30] disabled:opacity-50"
                     >
                       {loading ? 'Sending…' : 'Send reset link'}
                     </button>
@@ -437,7 +439,7 @@ export default function AuthPage() {
                   We sent a verification link to <strong>{registerForm.email}</strong>.
                   Click the link to activate your account and start planning.
                 </p>
-                <p className="text-xs text-gray-400">The link expires in 24 hours.</p>
+                <p className="text-xs text-gray-600">The link expires in 24 hours.</p>
 
                 {resendRegStatus === 'sent' ? (
                   <p className="text-sm text-green-700 font-medium">Verification email re-sent!</p>
@@ -448,7 +450,7 @@ export default function AuthPage() {
                     type="button"
                     onClick={handleResendAfterRegister}
                     disabled={resendRegStatus === 'sending'}
-                    className="text-sm text-pink-600 font-medium hover:underline disabled:opacity-60"
+                    className="text-sm text-[#8A5F38] font-medium hover:underline disabled:opacity-60"
                   >
                     {resendRegStatus === 'sending' ? 'Sending…' : "Didn't get it? Resend verification email"}
                   </button>
@@ -457,7 +459,7 @@ export default function AuthPage() {
                 <button
                   type="button"
                   onClick={() => handleTabChange('login')}
-                  className="block w-full mt-2 text-sm text-gray-400 hover:text-gray-600"
+                  className="block w-full mt-2 text-sm text-gray-600 hover:text-gray-600"
                 >
                   Go to sign in →
                 </button>
@@ -482,7 +484,7 @@ export default function AuthPage() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Partner 1 — First name</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Your first name</label>
                     <input
                       type="text"
                       value={registerForm.partner_one_first_name}
@@ -495,7 +497,7 @@ export default function AuthPage() {
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Last name <span className="text-gray-400 font-normal">(optional)</span>
+                      Last name <span className="text-gray-600 font-normal">(optional)</span>
                     </label>
                     <input
                       type="text"
@@ -510,7 +512,7 @@ export default function AuthPage() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Partner 2 — First name</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Partner’s first name</label>
                     <input
                       type="text"
                       value={registerForm.partner_two_first_name}
@@ -523,7 +525,7 @@ export default function AuthPage() {
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Last name <span className="text-gray-400 font-normal">(optional)</span>
+                      Last name <span className="text-gray-600 font-normal">(optional)</span>
                     </label>
                     <input
                       type="text"
@@ -538,13 +540,13 @@ export default function AuthPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Wedding date <span className="text-gray-400 font-normal">(optional)</span>
+                    Wedding date <span className="text-gray-600 font-normal">(optional)</span>
                   </label>
                   <input
                     type="date"
                     value={registerForm.wedding_date}
                     onChange={(e) => setRegisterForm({ ...registerForm, wedding_date: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 bg-white text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-pink-300 focus:border-transparent"
+                    className="w-full px-3 py-2 border border-gray-300 bg-white text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#C4956A] focus:border-transparent"
                   />
                 </div>
 
@@ -578,17 +580,22 @@ export default function AuthPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-3 bg-gradient-to-r from-pink-500 to-purple-500 text-white font-semibold rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
+                  className="w-full py-3 bg-[#2D4A3E] text-white font-semibold rounded-lg hover:bg-[#223a30] transition-opacity disabled:opacity-50"
                 >
                   {loading ? 'Creating account…' : 'Start for free'}
                 </button>
+
+                <p className="text-center text-xs text-gray-600">
+                  Read how we handle your data in our{' '}
+                  <Link to="/privacy" className="underline">privacy notice</Link>.
+                </p>
 
                 <p className="text-center text-sm text-gray-500">
                   Already registered?{' '}
                   <button
                     type="button"
                     onClick={() => handleTabChange('login')}
-                    className="text-pink-600 font-medium hover:underline"
+                    className="text-[#8A5F38] font-medium hover:underline"
                   >
                     Sign in
                   </button>

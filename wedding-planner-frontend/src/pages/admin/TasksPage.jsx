@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api, { getApiError, getApiData } from '../../lib/api'
 import { useLimitUpgrade } from '../../hooks/useLimitUpgrade'
@@ -6,7 +6,10 @@ import { PlusCircle, Trash, Edit, FileText, X, GripVertical, ListChecks } from '
 import taskTemplates from '../../data/taskTemplates.json'
 import EmptyState from '../../components/ui/EmptyState'
 import DateInput from '../../components/ui/DateInput'
-import { formatLocaleDate } from '../../utils/locale'
+import { useToast } from '../../components/ui/Toast'
+import { useWedding } from '../../contexts/WeddingContext'
+import { parseLocalDate } from '../../lib/dates'
+import { formatLocaleDate, toIsoDateInputValue } from '../../utils/locale'
 import {
   DndContext,
   closestCenter,
@@ -229,6 +232,9 @@ const TasksPage = () => {
   const [showForm, setShowForm] = useState(false)
   const [editingTaskId, setEditingTaskId] = useState(null)
   const [showTemplates, setShowTemplates] = useState(false)
+  const [addingTemplate, setAddingTemplate] = useState(false)
+  const toast = useToast()
+  const { wedding, planMeets } = useWedding()
   const [activeId, setActiveId] = useState(null)
   
   const sensors = useSensors(
@@ -261,6 +267,7 @@ const TasksPage = () => {
   const { data: events } = useQuery({
     queryKey: ['events'],
     queryFn: () => api.get('/events').then((res) => res.data),
+    enabled: planMeets('premium'),
   })
 
   const [fieldErrors, setFieldErrors] = useState({})
@@ -274,12 +281,7 @@ const TasksPage = () => {
       setEditingTaskId(null)
       resetForm()
       setFieldErrors({})
-      // Use toast instead of alert
-      if (window.toast) {
-        window.toast.success('Task created successfully!')
-      } else {
-        alert('Task created successfully!')
-      }
+      toast.success('Task created')
     },
     onError: (error) => {
       console.error('Error creating task:', error)
@@ -315,7 +317,7 @@ const TasksPage = () => {
     },
     onError: (error) => {
       console.error('Error updating task:', error)
-      alert(getApiError(error, 'Failed to update task. Please try again.'))
+      toast.error(getApiError(error, 'Failed to update task. Please try again.'))
     },
   })
 
@@ -458,37 +460,36 @@ const TasksPage = () => {
 
   const allTaskIds = tasks?.map(t => t.id) || []
 
-  const handleAddFromTemplate = (template) => {
-    const weddingDate = prompt('Enter your wedding date (YYYY-MM-DD) to calculate due dates:')
-    if (!weddingDate) return
-
-    const baseDate = new Date(weddingDate)
-    let successCount = 0
-    let errorCount = 0
-
-    template.tasks.forEach((taskTemplate) => {
-      const dueDate = new Date(baseDate)
-      dueDate.setDate(dueDate.getDate() + taskTemplate.due_date_offset_days)
-      
-      const taskData = {
-        title: taskTemplate.title,
-        description: taskTemplate.description || '',
-        priority: taskTemplate.priority || 'medium',
-        status: 'todo',
-        due_date: dueDate.toISOString().split('T')[0],
-        category: taskTemplate.category || '',
+  const handleAddFromTemplate = async (template) => {
+    const weddingDate = parseLocalDate(wedding?.wedding_date)
+    if (!weddingDate) {
+      toast.error('Please set your wedding date in Settings first. The due dates are counted from it.', 6000)
+      return
+    }
+    setAddingTemplate(true)
+    let added = 0
+    try {
+      for (const task of template.tasks) {
+        const due = new Date(weddingDate)
+        due.setDate(due.getDate() + task.due_date_offset_days)
+        await api.post('/tasks', {
+          title: task.title,
+          description: task.description || '',
+          priority: task.priority || 'medium',
+          status: 'todo',
+          due_date: toIsoDateInputValue(due),
+          category: task.category || '',
+        })
+        added += 1
       }
-
-      createTask.mutate(taskData, {
-        onSuccess: () => successCount++,
-        onError: () => errorCount++
-      })
-    })
-
-    setTimeout(() => {
-      alert(`Added ${successCount} tasks from template. ${errorCount > 0 ? `${errorCount} failed.` : ''}`)
       setShowTemplates(false)
-    }, 1000)
+    } catch (error) {
+      if (!handleLimitError(error)) toast.error(getApiError(error, 'Not all tasks could be added.'))
+    } finally {
+      setAddingTemplate(false)
+      queryClient.invalidateQueries({ queryKey: ['tasks'] })
+      if (added) toast.success(`${added} tasks added`)
+    }
   }
 
   return (
@@ -551,9 +552,10 @@ const TasksPage = () => {
                     </ul>
                     <button
                       onClick={() => handleAddFromTemplate(template)}
-                      className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
+                      disabled={addingTemplate}
+                      className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-60"
                     >
-                      Add All Tasks
+                      {addingTemplate ? 'Adding …' : 'Add all tasks'}
                     </button>
                   </div>
                 ))}
@@ -762,7 +764,7 @@ const TasksPage = () => {
         <EmptyState
           icon={ListChecks}
           title="No tasks yet"
-          description="Build your planning checklist from scratch or import a curated template (12 tasks anchored to your wedding date)."
+          description="Build your planning checklist from scratch or import a curated template with due dates counted back from your wedding day."
           actions={[
             {
               label: 'Add Task',

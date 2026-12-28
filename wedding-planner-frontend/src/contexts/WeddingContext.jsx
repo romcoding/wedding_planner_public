@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import api, { getApiError } from '../lib/api'
+import { useAuth } from './AuthContext'
 
 const WeddingContext = createContext(null)
 
@@ -11,6 +12,8 @@ const WeddingContext = createContext(null)
  * - Exposes planMeets(minPlan) helper for gating UI.
  */
 export function WeddingProvider({ children }) {
+  const { user } = useAuth()
+  const userId = user?.id || null
   const [wedding, setWedding] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -22,6 +25,8 @@ export function WeddingProvider({ children }) {
   const fetchWedding = useCallback(async () => {
     const token = sessionStorage.getItem('access_token')
     if (!token) {
+      setWedding(null)
+      setError(null)
       setLoading(false)
       return
     }
@@ -49,9 +54,10 @@ export function WeddingProvider({ children }) {
     }
   }, [])
 
+  // Also after sign-in, sign-up and sign-out, not only on page load.
   useEffect(() => {
     fetchWedding()
-  }, [fetchWedding])
+  }, [fetchWedding, userId])
 
   const createWedding = async (payload) => {
     try {

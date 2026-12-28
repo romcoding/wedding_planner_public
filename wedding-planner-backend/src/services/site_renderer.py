@@ -21,6 +21,7 @@ import json
 import os
 
 from services import site_schema
+from services.urls import WEDI_URL
 from services.themes import get_theme
 
 # Blocks whose <section> uses the alt (page) background instead of the surface
@@ -72,8 +73,7 @@ def _landing_url() -> str:
     """Marketing landing URL for the tasteful 'Made with Wedi' footer credit."""
     return (
         os.environ.get("WEDI_LANDING_URL")
-        or os.environ.get("FRONTEND_URL")
-        or "https://wedding-planner-frontend.romanhess1994.workers.dev"
+        or WEDI_URL
     )
 
 
@@ -228,7 +228,7 @@ def _render_hero(data, tokens) -> str:
         parts.append(f'<p class="tagline">{_esc(data.get("tagline"))}</p>')
     date = data.get("date")
     if date:
-        parts.append(f'<p class="date">{_esc(date)}</p>')
+        parts.append(f'<p class="date">{_esc(_display_date(date))}</p>')
     if data.get("showCountdown") and date:
         days = _days_until(date)
         # Render an initial server-side value; the inline JS keeps a cached page
@@ -394,6 +394,33 @@ _BLOCK_RENDERERS = {
 # ---------------------------------------------------------------------------
 # Date / countdown helper (server-side seed; the inline JS recomputes)
 # ---------------------------------------------------------------------------
+
+def _display_date(text: str) -> str:
+    """"2027-06-19" -> "19 June 2027"; anything the couple wrote themselves stays."""
+    from datetime import datetime
+    try:
+        d = datetime.strptime(str(text).strip(), "%Y-%m-%d")
+    except ValueError:
+        return str(text)
+    return f"{d.day} {d.strftime('%B %Y')}"
+
+
+# What makes a section worth showing. A section that is switched on but still
+# empty would otherwise appear as a lone heading on the published page.
+_CONTENT_KEYS = {
+    "story": ("body", "photos"),
+    "schedule": ("events",),
+    "venue": ("venueName", "address", "directions", "mapsUrl"),
+    "registry": ("note", "links"),
+    "gallery": ("photos",),
+    "faq": ("items",),
+}
+
+
+def _has_content(block_type: str, data: dict) -> bool:
+    keys = _CONTENT_KEYS.get(block_type)
+    return keys is None or any(data.get(k) for k in keys)
+
 
 def _days_until(date_str):
     """Best-effort days from today to *date_str* (ISO-ish), or None.
@@ -562,7 +589,7 @@ def render_site(snapshot: dict, theme: str, slug: str, base_url: str,
     hero = _hero_data(by_type)
     couple = (hero.get("coupleNames") or "Our Wedding").strip() or "Our Wedding"
     date = (hero.get("date") or "").strip()
-    title = f"{couple} — {date}" if date else couple
+    title = f"{couple} — {_display_date(date)}" if date else couple
     description = (hero.get("tagline") or "").strip()
     base = (base_url or "").rstrip("/")
     og_url = f"{base}/s/{slug}" if base else ""
@@ -575,6 +602,8 @@ def render_site(snapshot: dict, theme: str, slug: str, base_url: str,
         data = block.get("data") or {}
         if not isinstance(data, dict):
             data = {}
+        if not _has_content(block_type, data):
+            continue
         if block_type == "rsvp":
             body_parts.append(_render_rsvp(data, tokens, slug=slug, base_url=base,
                                            rsvp_enabled=rsvp_enabled))
@@ -586,7 +615,7 @@ def render_site(snapshot: dict, theme: str, slug: str, base_url: str,
                 body_parts.append(renderer(data, tokens))
 
     head = _head(title=title, description=description, og_url=og_url,
-                 og_image=hero.get("heroImageUrl"), robots="index, follow",
+                 og_image=hero.get("heroImageUrl"), robots="noindex, nofollow",  # a private celebration, not search content
                  tokens=tokens)
     body = "".join(body_parts) + f"<script>{_SITE_JS}</script>"
     return _document(head=head, body=body)

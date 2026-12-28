@@ -92,6 +92,26 @@ export function AuthProvider({ children }) {
     }
   }
 
+  // Change email or password. The server sends a new token after a password
+  // change, because that signs out every other session.
+  const updateProfile = async (payload) => {
+    try {
+      const { data } = await api.put('/auth/profile', payload)
+      const { access_token, pending_email, ...profile } = data
+      if (access_token) sessionStorage.setItem('access_token', access_token)
+      const next = { ...user, ...profile }
+      sessionStorage.setItem('user', JSON.stringify(next))
+      setUser(next)
+      return { success: true, pendingEmail: pending_email }
+    } catch (error) {
+      return {
+        success: false,
+        error: getApiError(error, 'Could not save your changes'),
+        errors: getApiData(error)?.errors,
+      }
+    }
+  }
+
   const resendVerification = async (email) => {
     try {
       await api.post('/auth/resend-verification', { email })
@@ -136,7 +156,7 @@ export function AuthProvider({ children }) {
   return (
     <AuthContext.Provider value={{
       user, loading,
-      login, logout, registerCouple,
+      login, logout, registerCouple, updateProfile,
       resendVerification, forgotPassword, resetPassword,
     }}>
       {children}

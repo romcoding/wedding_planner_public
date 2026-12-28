@@ -4,7 +4,9 @@ import { useLimitUpgrade } from '../../hooks/useLimitUpgrade'
 import { CheckCircle, XCircle, Clock, Search, Filter, PlusCircle, Copy, QrCode, Mail, Link as LinkIcon, Download, Upload, Users } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
+import { useToast } from '../../components/ui/Toast'
 import EmptyState from '../../components/ui/EmptyState'
+import { browserGuestLanguage } from '../../lib/guestCopy'
 import { formatLocaleDate } from '../../utils/locale'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -12,7 +14,7 @@ const PHONE_PATTERN = /^[+\d][\d\s().-]{5,}$/
 
 function validateGuestForm({ email, phone }) {
   const errors = {}
-  if (!email || !EMAIL_PATTERN.test(email.trim())) {
+  if (email?.trim() && !EMAIL_PATTERN.test(email.trim())) {
     errors.email = 'Enter a valid email address (e.g. anna@example.com).'
   }
   if (phone && !PHONE_PATTERN.test(phone.trim())) {
@@ -21,14 +23,19 @@ function validateGuestForm({ email, phone }) {
   return errors
 }
 
+// Most couples here invite in the language they use themselves.
+const defaultGuestLanguage = browserGuestLanguage()
+
 export default function GuestsPage() {
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [showForm, setShowForm] = useState(false)
+  const [editingId, setEditingId] = useState(null)
   const [selectedGuest, setSelectedGuest] = useState(null)
   const [showQRCode, setShowQRCode] = useState(null)
   const [viewGuest, setViewGuest] = useState(null)
   const queryClient = useQueryClient()
+  const toast = useToast()
   const [inviteType, setInviteType] = useState('individual') // individual | couple | group
   const [groupSize, setGroupSize] = useState(3)
   const [inviteeNames, setInviteeNames] = useState([''])
@@ -40,7 +47,7 @@ export default function GuestsPage() {
     phone: '',
     number_of_guests: 1,
     rsvp_status: 'pending',
-    language: 'en',
+    language: defaultGuestLanguage,
   })
   const [fieldErrors, setFieldErrors] = useState({})
   const [importStatus, setImportStatus] = useState(null) // { created, errors[], skipped_duplicates[], not_imported[], limit }
@@ -70,7 +77,7 @@ export default function GuestsPage() {
         phone: '',
         number_of_guests: 1,
         rsvp_status: 'pending',
-        language: 'en',
+        language: defaultGuestLanguage,
       })
       // Show the QR code for the newly created guest
       if (data.guest) {
@@ -87,7 +94,7 @@ export default function GuestsPage() {
       console.error('Create guest failed:', err)
       if (handleLimitError(err)) return
       const msg = getApiError(err, err?.message || 'Failed to create guest')
-      alert(msg)
+      toast.error(msg)
     },
   })
 
@@ -112,7 +119,7 @@ export default function GuestsPage() {
 
   const copyToClipboard = (text) => {
     navigator.clipboard.writeText(text)
-    alert('Link copied to clipboard!')
+    toast.success('Link copied')
   }
 
   const handleSubmit = (e) => {
@@ -123,19 +130,47 @@ export default function GuestsPage() {
       return
     }
     setFieldErrors({})
-    const trimmedNames = inviteeNames.map((n) => (n || '').trim()).filter(Boolean)
-    const primaryName = trimmedNames[0] || ''
-    const parts = primaryName.split(/\s+/).filter(Boolean)
-    const derivedFirst = parts[0] || ''
-    const derivedLast = parts.slice(1).join(' ') || ''
+    // Everyone besides the main guest (whose name is the entry itself).
+    const others = inviteType === 'individual' ? [] : inviteeNames.slice(1).map((n) => n.trim()).filter(Boolean)
+    if (editingId) {
+      const details = { ...formData }
+      delete details.rsvp_status
+      const before = guests.find((g) => g.id === editingId)
+      // Only touch the head count when the people changed; an answer may have set it.
+      if (JSON.stringify(before?.invitee_names || []) === JSON.stringify(others)) delete details.number_of_guests
+      return updateGuestMutation.mutate(
+        { id: editingId, data: { ...details, invitee_names: others } },
+        {
+          onSuccess: () => {
+            setShowForm(false)
+            toast.success('Guest saved')
+          },
+          onError: (err) => toast.error(getApiError(err, 'Could not save this guest')),
+        }
+      )
+    }
+    createGuestMutation.mutate({ ...formData, invitee_names: others.length ? others : undefined })
+  }
 
-    createGuestMutation.mutate({
-      ...formData,
-      // If admin only filled invitee names, derive primary name from Name 1.
-      first_name: formData.first_name?.trim() || derivedFirst,
-      last_name: formData.last_name?.trim() || derivedLast,
-      invitee_names: trimmedNames.length ? trimmedNames : undefined,
+  const startEdit = (guest) => {
+    const others = guest.invitee_names || []
+    setEditingId(guest.id)
+    setInviteType(others.length === 0 ? 'individual' : others.length === 1 ? 'couple' : 'group')
+    setGroupSize(Math.max(3, others.length + 1))
+    setInviteeNames(['', ...others])
+    setFormData({
+      first_name: guest.first_name || '',
+      last_name: guest.last_name || '',
+      email: guest.email || '',
+      phone: guest.phone || '',
+      number_of_guests: others.length + 1,
+      rsvp_status: guest.rsvp_status,
+      language: guest.language || defaultGuestLanguage,
     })
+    setFieldErrors({})
+    setViewGuest(null)
+    setShowForm(true)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const handleFieldBlur = () => {
@@ -155,7 +190,7 @@ export default function GuestsPage() {
       window.URL.revokeObjectURL(url)
     } catch (err) {
       const msg = getApiError(err, err?.message || 'Failed to export guests')
-      alert(msg)
+      toast.error(msg)
     }
   }
 
@@ -173,7 +208,7 @@ export default function GuestsPage() {
     } catch (err) {
       if (handleLimitError(err)) return
       const msg = getApiError(err, err?.message || 'Failed to import CSV')
-      alert(msg)
+      toast.error(msg)
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = ''
     }
@@ -225,7 +260,7 @@ export default function GuestsPage() {
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-8">
+      <div className="flex flex-wrap justify-between items-start gap-4 mb-8">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Guest Management</h1>
           <p className="text-gray-600 mt-1">Create guests and manage RSVPs</p>
@@ -260,6 +295,7 @@ export default function GuestsPage() {
           </button>
           <button
             onClick={() => {
+              setEditingId(null)
               setInviteType('individual')
               setGroupSize(3)
               setInviteeNames([''])
@@ -270,7 +306,7 @@ export default function GuestsPage() {
                 phone: '',
                 number_of_guests: 1,
                 rsvp_status: 'pending',
-                language: 'en',
+                language: defaultGuestLanguage,
               })
               setFieldErrors({})
               setShowForm(true)
@@ -286,7 +322,7 @@ export default function GuestsPage() {
       {/* Create Guest Form */}
       {showForm && (
         <div className="bg-white rounded-lg shadow-md p-6 mb-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Create New Guest</h2>
+          <h2 className="text-xl font-semibold text-gray-900 mb-4">{editingId ? 'Edit guest' : 'Add a guest'}</h2>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
@@ -317,11 +353,10 @@ export default function GuestsPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Email *
+                  Email <span className="font-normal text-gray-500">(needed to send the invitation from here)</span>
                 </label>
                 <input
                   type="email"
-                  required
                   value={formData.email}
                   onChange={(e) => {
                     setFormData({ ...formData, email: e.target.value })
@@ -436,38 +471,33 @@ export default function GuestsPage() {
                   </div>
                 )}
               </div>
-            <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-              <h3 className="text-sm font-semibold text-gray-900 mb-3">Invitee names</h3>
-              <p className="text-xs text-gray-600 mb-3">
-                Add all names on this invitation. These names will be shown to guests when they confirm who is coming.
-              </p>
-              <div className="space-y-2">
-                {inviteeNames.map((name, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={name}
-                      onChange={(e) => {
-                        const v = e.target.value
-                        setInviteeNames((prev) => prev.map((p, i) => (i === idx ? v : p)))
-                        // Keep primary name in sync with first input (best-effort)
-                        if (idx === 0) {
-                          const parts = v.trim().split(/\s+/)
-                          setFormData((prev) => ({
-                            ...prev,
-                            first_name: parts[0] || prev.first_name,
-                            last_name: parts.slice(1).join(' ') || prev.last_name,
-                          }))
-                        }
-                      }}
-                      placeholder={idx === 0 ? 'Name 1 (primary)' : `Name ${idx + 1}`}
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 placeholder:text-gray-400"
-                    />
+              {inviteType !== 'individual' && (
+                <fieldset className="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                  <legend className="sr-only">Who else is on this invitation</legend>
+                  <p className="text-sm font-semibold text-gray-900">Who else is on this invitation?</p>
+                  <p className="text-xs text-gray-600 mb-3">
+                    With the names, they can tell you who of them is coming, and each gets a seat.
+                  </p>
+                  <div className="space-y-2">
+                    {inviteeNames.slice(1).map((name, i) => (
+                      <input
+                        key={i}
+                        type="text"
+                        required={i === 0}
+                        value={name}
+                        aria-label={`Name of person ${i + 2}`}
+                        placeholder={`Person ${i + 2}`}
+                        onChange={(e) => {
+                          const v = e.target.value
+                          setInviteeNames((prev) => prev.map((p, n) => (n === i + 1 ? v : p)))
+                        }}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 placeholder:text-gray-500"
+                      />
+                    ))}
                   </div>
-                ))}
-              </div>
-            </div>
-              <div>
+                </fieldset>
+              )}
+              {!editingId && <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Initial RSVP Status
                 </label>
@@ -480,7 +510,7 @@ export default function GuestsPage() {
                   <option value="confirmed">Confirmed</option>
                   <option value="declined">Declined</option>
                 </select>
-              </div>
+              </div>}
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -501,7 +531,7 @@ export default function GuestsPage() {
                 type="submit"
                 className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
               >
-                Create Guest
+                {editingId ? 'Save' : 'Add guest'}
               </button>
               <button
                 type="button"
@@ -517,7 +547,7 @@ export default function GuestsPage() {
                     phone: '',
                     number_of_guests: 1,
                     rsvp_status: 'pending',
-                    language: 'en',
+                    language: defaultGuestLanguage,
                   })
                 }}
                 className="bg-gray-200 text-gray-900 px-4 py-2 rounded-lg hover:bg-gray-300 font-medium"
@@ -569,7 +599,7 @@ export default function GuestsPage() {
               Scan this QR code or share the link above
             </p>
             <div className="flex gap-2">
-              <button
+              {selectedGuest.email && <button
                 onClick={() => {
                   if (selectedGuest.email) {
                     window.location.href = `mailto:${selectedGuest.email}?subject=Your Wedding RSVP&body=Hi ${selectedGuest.first_name},%0D%0A%0D%0APlease use this link to RSVP: ${selectedGuest.rsvp_link}`
@@ -579,7 +609,7 @@ export default function GuestsPage() {
               >
                 <Mail className="w-4 h-4" />
                 Email Link
-              </button>
+              </button>}
               <button
                 onClick={() => {
                   setShowQRCode(null)
@@ -605,8 +635,8 @@ export default function GuestsPage() {
               </p>
               {importStatus.skipped_duplicates?.length > 0 && (
                 <p className="mt-2">
-                  Skipped {importStatus.skipped_duplicates.length} row{importStatus.skipped_duplicates.length === 1 ? '' : 's'} whose
-                  email already exists (rows {importStatus.skipped_duplicates.slice(0, 10).map((d) => d.row).join(', ')}
+                  Skipped {importStatus.skipped_duplicates.length} row{importStatus.skipped_duplicates.length === 1 ? '' : 's'} for
+                  guests who are already on the list (rows {importStatus.skipped_duplicates.slice(0, 10).map((d) => d.row).join(', ')}
                   {importStatus.skipped_duplicates.length > 10 ? '…' : ''}).
                 </p>
               )}
@@ -676,12 +706,13 @@ export default function GuestsPage() {
         <EmptyState
           icon={Users}
           title="No guests on the list yet"
-          description="Add guests one at a time, or import a CSV with first_name, last_name and email columns. Each guest receives a unique RSVP link and QR code."
+          description="Add guests one at a time, or import a CSV file with the columns first_name and last_name (email is optional). Each guest receives a unique RSVP link and QR code."
           actions={[
             {
               label: 'Add Guest',
               icon: PlusCircle,
               onClick: () => {
+                setEditingId(null)
                 setInviteType('individual')
                 setGroupSize(3)
                 setInviteeNames([''])
@@ -733,7 +764,7 @@ export default function GuestsPage() {
               {filteredGuests.length === 0 ? (
                 <tr>
                   <td colSpan="7" className="px-6 py-12 text-center text-gray-500">
-                    No guests found. Click "Add Guest" to create one.
+                    No guest matches your search.
                   </td>
                 </tr>
               ) : (
@@ -842,7 +873,7 @@ export default function GuestsPage() {
                             if (guest.rsvp_link) {
                               copyToClipboard(guest.rsvp_link)
                             } else {
-                              alert('RSVP link is not available. Please refresh the page.')
+                              toast.error('RSVP link is not available. Please refresh the page.')
                             }
                           }}
                           className="p-1 text-gray-600 hover:text-gray-800 disabled:opacity-50"
@@ -868,6 +899,15 @@ export default function GuestsPage() {
                           <option value="confirmed">Confirmed</option>
                           <option value="declined">Declined</option>
                         </select>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            startEdit(guest)
+                          }}
+                          className="text-blue-700 hover:text-blue-900 text-xs"
+                        >
+                          Edit
+                        </button>
                         <button
                           onClick={(e) => {
                             e.stopPropagation()
@@ -960,8 +1000,8 @@ export default function GuestsPage() {
                   <div className="mt-2 text-sm text-gray-900">{yesNo(viewGuest.overnight_stay)}</div>
                 </div>
                 <div className="rounded-xl border border-gray-200 p-4">
-                  <div className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Attendance type</div>
-                  <div className="mt-2 text-sm text-gray-900">{viewGuest.attendance_type ? String(viewGuest.attendance_type) : '—'}</div>
+                  <div className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Song request</div>
+                  <div className="mt-2 text-sm text-gray-900">{viewGuest.music_wish?.trim() || '—'}</div>
                 </div>
               </div>
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { fitInto, imageToUpload } from '../../lib/imageUpload'
 import api, { getApiError } from '../../lib/api'
 import { useToast } from '../../components/ui/Toast'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
@@ -120,7 +121,7 @@ function MoodboardImageNode({ o, tool, onSelect, onDragEnd, onTransformEnd }) {
     enabled: !!o.imageId,
     staleTime: 1000 * 60 * 10,
   })
-  const imageUrl = img?.url || null
+  const imageUrl = img?.file_url || img?.url || null
   const image = useHtmlImage(imageUrl)
   return (
     <KonvaImage
@@ -425,6 +426,7 @@ export default function MoodboardPage() {
       createBoard.mutate('Main Moodboard')
       return
     }
+    if (boards.length === 0) return // the new board is on its way
 
     if (!boardId) {
       const first = boards[0]
@@ -1027,23 +1029,9 @@ export default function MoodboardPage() {
       toast.error('Please upload an image (PNG/JPG/SVG/WEBP/GIF)')
       return
     }
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error('Image size must be less than 10MB')
-      return
-    }
-
-    const allowedExt = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']
-    const ext = name.includes('.') ? name.split('.').pop() : ''
-    if (ext && !allowedExt.includes(ext)) {
-      toast.error('Unsupported image type. Allowed: PNG, JPG, JPEG, GIF, WEBP, SVG')
-      return
-    }
-
-    const fd = new FormData()
-    fd.append('file', file)
-    fd.append('position', 'moodboard')
     try {
-      const res = await api.post('/images', fd)
+      const { body, size } = await imageToUpload(file)
+      const res = await api.post('/images', body)
       const img = res.data
       // Prime cache for lazy image-by-id queries
       if (img?.id) {
@@ -1057,14 +1045,13 @@ export default function MoodboardPage() {
         imageId: img.id,
         x: snap(pos.x),
         y: snap(pos.y),
-        width: 520,
-        height: 360,
+        ...fitInto(size, 520),
         rotation: 0,
         opacity: 1,
       })
       toast.success('Image added to board')
     } catch (err) {
-      toast.error(getApiError(err, 'Upload failed'))
+      toast.error(getApiError(err, err?.userMessage || 'Upload failed'))
     }
   }
 
@@ -1126,7 +1113,7 @@ export default function MoodboardPage() {
   const selectedImageUrl = useMemo(() => {
     if (selectedObject?.type !== 'image') return null
     const cached = queryClient.getQueryData(['image', selectedObject.imageId])
-    return cached?.url || null
+    return cached?.file_url || cached?.url || null
   }, [queryClient, selectedObject])
 
   // eslint-disable-next-line no-unused-vars

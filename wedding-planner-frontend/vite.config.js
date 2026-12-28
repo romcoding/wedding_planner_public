@@ -25,9 +25,8 @@ function editionHtml(env) {
         .replace(/(<meta property="og:site_name" content=")[^"]*(")/, `$1${name}$2`)
         .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${name}$2`)
         .replace(/(<meta name="twitter:description" content=")[^"]*(")/, `$1${desc}$2`)
-        .replace(/\s*<meta property="og:image"[^>]*>/, '')
-        .replace(/\s*<meta name="twitter:image"[^>]*>/, '')
-        .replace('content="summary_large_image"', 'content="summary"')
+        .replace(/(<meta property="og:image" content=")[^"]*(")/, `$1${site}/og-wedi.png$2`)
+        .replace(/(<meta name="twitter:image" content=")[^"]*(")/, `$1${site}/og-wedi.png$2`)
         .replace(/<link rel="icon"[^>]*>/, '<link rel="icon" type="image/svg+xml" href="/favicon-wedi.svg" />')
       out = site
         ? out

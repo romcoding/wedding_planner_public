@@ -1,26 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../contexts/AuthContext'
+import { Link, useLocation } from 'react-router-dom'
 import { ASSISTANT_NAME } from '../lib/brand'
 import { AI_ENABLED, SHORT_NAME } from '../config/edition'
+import { usePricing } from '../hooks/usePricing'
 
 // Real, consented quotes only (name, wedding month, written permission on file).
 // The section stays hidden while this list is empty.
 const TESTIMONIALS = []
-import { usePricing } from '../hooks/usePricing'
+
+// The example wedding is always next year's early September, so it never looks old.
+const EXAMPLE_YEAR = new Date().getFullYear() + 1
+const EXAMPLE_DATE = `4 September ${EXAMPLE_YEAR}`
 import {
   Heart,
   Sparkles,
   Users,
-  CheckCircle,
   ListChecks,
   Wallet,
   ArrowRight,
   Check,
   Star,
   Bot,
-  Globe,
-  ChevronRight,
 } from 'lucide-react'
 
 // Brand palette (spec) — kept inline as CSS vars so we don't have to touch Tailwind config.
@@ -172,12 +172,12 @@ function DashboardMockup() {
         <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
         <span className="w-2.5 h-2.5 rounded-full bg-amber-300" />
         <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-        <span className="ml-2 text-[10px]" style={{ color: PALETTE.secondary }}>Wedding OS · Dashboard</span>
+        <span className="ml-2 text-[10px]" style={{ color: PALETTE.secondary }}>{SHORT_NAME} · Dashboard</span>
       </div>
       <div className="grid grid-cols-3 gap-3 p-5">
         {[
           { label: 'Guests', value: '94 / 120', tone: PALETTE.secondary },
-          { label: 'Budget', value: '€18,400', tone: PALETTE.primary },
+          { label: 'Budget', value: 'CHF 18’400', tone: PALETTE.primary },
           { label: 'Tasks left', value: '6', tone: PALETTE.secondary },
         ].map((card) => (
           <div key={card.label} className="rounded-xl p-3" style={{ background: PALETTE.soft }}>
@@ -220,7 +220,7 @@ function AIPanelMockup() {
       </div>
       <div className="space-y-3">
         <div className="rounded-xl px-4 py-3 text-[14px]" style={{ background: PALETTE.soft, color: PALETTE.fg }}>
-          Suggest a timeline for a 120-guest evening reception in Como.
+          Suggest a timeline for a 120-guest evening reception at Lake Zurich.
         </div>
         <div className="rounded-xl px-4 py-3 text-[14px]" style={{ background: '#fff', border: `1px solid ${PALETTE.soft}`, color: '#3a3a3a' }}>
           <div className="flex items-center gap-2 mb-2">
@@ -243,7 +243,7 @@ function GuestPortalMockup() {
   return (
     <div className="rounded-2xl overflow-hidden shadow-xl border" style={{ borderColor: '#EAE3D6' }}>
       <div className="px-3 py-2 text-[10px] border-b" style={{ background: PALETTE.soft, color: PALETTE.secondary, borderColor: '#F0EAE0' }}>
-        sophie-and-james-2025.wedding-planner.app
+        wedi.party/s/sophie-and-jonas
       </div>
       <div
         className="px-8 py-12 text-center"
@@ -254,9 +254,9 @@ function GuestPortalMockup() {
           className="mt-2"
           style={{ fontFamily: '"Playfair Display", Georgia, serif', fontSize: '26px', color: PALETTE.secondary }}
         >
-          Sophie &amp; James
+          Sophie &amp; Jonas
         </h4>
-        <p className="mt-1 text-[13px]" style={{ color: '#7a7264' }}>September 14, 2025 · Lake Como, Italy</p>
+        <p className="mt-1 text-[13px]" style={{ color: '#7a7264' }}>{EXAMPLE_DATE} · Lake Zurich</p>
         <div className="mt-5 flex justify-center gap-2 flex-wrap">
           {['Our story', 'Travel', 'RSVP', 'Registry'].map((c) => (
             <span
@@ -391,6 +391,11 @@ function HeroCTAs() {
 // ── Main page ──
 export default function PublicLandingPage() {
   const { pricing, format } = usePricing()
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' })
+  }, [hash])
+
   return (
     <main
       className="min-h-screen overflow-x-hidden"
@@ -400,12 +405,6 @@ export default function PublicLandingPage() {
         fontFamily: '"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
       }}
     >
-      {/* Inject the brand fonts once. */}
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap"
-      />
-
       {/* ── Top nav ── */}
       <nav className="max-w-6xl mx-auto px-6 py-6 flex items-center justify-between relative z-10">
         <Link to="/" className="flex items-center gap-2 font-semibold" style={{ color: PALETTE.secondary }}>
@@ -458,8 +457,8 @@ export default function PublicLandingPage() {
               className="mt-5 text-[18px] leading-relaxed max-w-xl"
               style={{ color: '#4a4a4a' }}
             >
-              Smart planning for the most important day of your life. Guest management,
-              budget tracking, RSVPs — all in one beautiful place.
+              Smart planning for the most important day of your life. Guests, answers,
+              budget and to-dos in one calm place.
             </p>
             <HeroCTAs />
             <p className="mt-6 text-sm" style={{ color: '#7a7264' }}>
@@ -489,7 +488,7 @@ export default function PublicLandingPage() {
               Stop juggling 12 spreadsheets.
             </h2>
             <p className="mt-3 text-[16px]" style={{ color: '#4a4a4a' }}>
-              The everyday wedding-planning chaos — solved.
+              Guests, costs and to-dos belong together.
             </p>
           </div>
         </Reveal>
@@ -497,13 +496,13 @@ export default function PublicLandingPage() {
           <PainCard
             icon={<Users className="w-5 h-5" />}
             title="Guest chaos"
-            desc="One guest list. Dietary needs, RSVPs, seating — tracked automatically."
+            desc="One guest list. Dietary needs, RSVPs, seating — up to date as guests answer."
             delay={0}
           />
           <PainCard
             icon={<Wallet className="w-5 h-5" />}
             title="Budget anxiety"
-            desc="Track every cost. Set limits. No more surprise overspending."
+            desc="See planned, paid and open costs in one table, so you notice early when something gets more expensive."
             delay={120}
           />
           <PainCard
@@ -511,7 +510,7 @@ export default function PublicLandingPage() {
             title="Task overload"
             desc={AI_ENABLED
               ? 'Your personal planning checklist, powered by Wedi. Never miss a detail.'
-              : 'A personal planning checklist with due dates. Never miss a detail.'}
+              : 'A checklist with due dates, ready to use or to fill with your own tasks.'}
             delay={240}
           />
         </div>
@@ -519,19 +518,20 @@ export default function PublicLandingPage() {
 
       {/* ── 3. Features Showcase (alternating rows) ── */}
       <section
+        id="features"
         className="py-24"
         style={{ background: '#fff', borderTop: '1px solid #F0EAE0', borderBottom: '1px solid #F0EAE0' }}
       >
         <div className="max-w-6xl mx-auto px-6 space-y-24">
           <FeatureRow
-            badge="Smart Guest Management"
+            badge="Guests"
             title="Every guest, every detail, in one calm view."
-            description="Import contacts, send invitations, track RSVPs, dietary needs, and seating — without a single spreadsheet."
+            description="Import your list, send invitations and see who is coming, what they eat and where they sit."
             bullets={[
               'Live RSVP dashboard with confirmed / pending / declined splits',
-              'Dietary, accessibility, and plus-one tracking',
-              'Bulk email and reminders that respect tone',
-              'Custom guest portal with your branding',
+              'Dietary needs, overnight stays and plus-ones per person',
+              'Invitations and reminders by email, in your words',
+              'A personal page for every guest, no account needed',
             ]}
             mockup={<DashboardMockup />}
           />
@@ -551,14 +551,14 @@ export default function PublicLandingPage() {
           />
           ) : null}
           <FeatureRow
-            badge="Beautiful Guest Portal"
+            badge="Wedding website"
             title="A page your guests will actually want to open."
-            description="Each wedding gets a polished public portal — story, schedule, travel info, RSVP, and registry. Mobile-first by default."
+            description="Your story, the schedule, travel tips, answers to common questions and the RSVP, in a design you choose."
             bullets={[
-              'Custom slug (yourname-and-partner-2026)',
+              'Your own address, such as wedi.party/s/sophie-and-jonas',
               AI_ENABLED ? `Smart content builder with ${ASSISTANT_NAME}` : 'Section-by-section website builder',
-              'Translations to English / German / French',
-              'Mobile-first, accessible, and fast',
+              'Guest pages in German, English and French',
+              'Made for phones first',
             ]}
             mockup={<GuestPortalMockup />}
           />
@@ -566,7 +566,7 @@ export default function PublicLandingPage() {
       </section>
 
       {/* ── 4. Pricing ── */}
-      <section className="max-w-6xl mx-auto px-6 py-24">
+      <section id="pricing" className="max-w-6xl mx-auto px-6 py-24">
         <Reveal>
           <div className="text-center max-w-2xl mx-auto">
             <h2
@@ -576,7 +576,7 @@ export default function PublicLandingPage() {
               Simple, honest pricing.
             </h2>
             <p className="mt-3 text-[16px]" style={{ color: '#4a4a4a' }}>
-              Free forever for small weddings. One flat fee — or pay it off once.
+              Free for small weddings. If you need more, pay monthly or once.
             </p>
           </div>
         </Reveal>
@@ -588,30 +588,33 @@ export default function PublicLandingPage() {
             ctaLabel="Start free"
             ctaTo="/auth?tab=register"
             perks={[
-              'Up to 30 guests',
+              'Up to 30 guest entries (a couple or family counts as one)',
               'Up to 10 tasks',
-              'Basic budget tracking',
-              'Public guest portal',
-              'RSVP collection',
+              'Budget overview',
+              'A personal answer page for every guest',
+              'Import and export of your guest list',
             ]}
           />
           <PricingCard
             accent
-            badge="Most popular"
             name="Premium"
             price={format(pricing.monthly)}
             period={`/month · or ${format(pricing.lifetime)} lifetime`}
-            ctaLabel="Upgrade to Premium"
+            ctaLabel="Start free, upgrade later"
             ctaTo="/auth?tab=register"
             perks={[
-              'Unlimited guests, tasks, RSVPs',
+              'No limit on guests and tasks',
               ...(AI_ENABLED ? [`Full ${ASSISTANT_NAME} planning assistant`] : []),
-              'Custom slug + branded portal',
-              'Exports & advanced budget',
-              'Priority support',
+              'Wedding website with your own address',
+              'Invitations and reminders by email',
+              'Seating plan, timeline, venues and moodboard',
             ]}
           />
         </div>
+        <p className="mx-auto mt-8 max-w-2xl text-center text-sm" style={{ color: '#5f5849' }}>
+          More than 30 entries on the free plan? Everything you entered stays, you just can’t add more until you upgrade.
+          You can export your guest list or ask us to delete your account at any time.
+        </p>
       </section>
 
       {/* ── 5. Testimonials (only real, consented quotes) ── */}
@@ -646,7 +649,7 @@ export default function PublicLandingPage() {
             Ready to start?
           </h2>
           <p className="mt-4 text-[17px]" style={{ color: 'rgba(255,255,255,0.75)' }}>
-            No credit card required. Free forever for up to 30 guests.
+            No credit card required. Free for up to 30 guest entries.
           </p>
           <Link
             to="/auth?tab=register"
@@ -679,7 +682,9 @@ export default function PublicLandingPage() {
             <Link to="/#pricing" className="hover:underline">Pricing</Link>
             <Link to="/demo" className="hover:underline">Demo</Link>
             <Link to="/auth?tab=login" className="hover:underline">Sign in</Link>
-            <Link to="/guest/login" className="hover:underline">Guest portal</Link>
+            <Link to="/guest/login" className="hover:underline">For guests</Link>
+            <Link to="/privacy" className="hover:underline">Privacy</Link>
+            <Link to="/imprint" className="hover:underline">Imprint</Link>
           </div>
         </div>
       </footer>

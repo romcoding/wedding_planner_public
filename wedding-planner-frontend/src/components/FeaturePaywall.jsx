@@ -6,7 +6,7 @@ const PLAN_BENEFITS = {
   premium: [
     "Unlimited guests, tasks, timeline & RSVPs",
     "Wedding website, moodboard & invitations",
-    "Smart seating, gift registry & guest messaging",
+    "Seating plan, venue shortlist & reminders by email",
     ...(AI_ENABLED ? ['Full Wedi planning assistant'] : []),
   ],
 };

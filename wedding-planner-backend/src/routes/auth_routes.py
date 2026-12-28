@@ -298,6 +298,14 @@ async def register_couple(body: RegisterBody, request: Request):
         ).bind(wedding_id, slug, user_id, partner_one, partner_two, body.wedding_date, body.location),
     ])
 
+    # A new account starts unverified. Kept separate and best-effort: databases
+    # upgraded by migration 010 have a nullable column (existing accounts stay
+    # NULL = allowed to log in), so the value must be written explicitly.
+    try:
+        await db.prepare("UPDATE users SET email_verified = 0 WHERE id = ?").bind(user_id).run()
+    except Exception as e:
+        print(f"[auth] could not mark {user_id} unverified (migration 010 missing?): {type(e).__name__}")
+
     # Create email verification token (64-byte hex = 128 chars)
     verification_token = secrets.token_hex(64)
     expires_at = (datetime.now(timezone.utc) + timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
@@ -350,13 +358,21 @@ async def verify_email(body: VerifyEmailBody, request: Request):
     db = await get_db(request)
 
     raw = await db.prepare(
-        "SELECT * FROM email_verifications WHERE token = ? AND used_at IS NULL"
+        "SELECT * FROM email_verifications WHERE token = ?"
     ).bind(body.token).first()
 
     if not raw:
         raise HTTPException(400, "Invalid or already-used verification token")
 
     row = row_to_dict(raw)
+    if row.get("used_at"):
+        # Opened twice (double click, mail scanner): that is not a failure if the
+        # address is already confirmed. Email-change tokens stay single-use.
+        owner = None if row.get("new_email") else row_to_dict(await db.prepare(
+            "SELECT email_verified FROM users WHERE id = ?").bind(row["user_id"]).first())
+        if owner and owner.get("email_verified") == 1:
+            return {"message": "Email already verified. You can log in."}
+        raise HTTPException(400, "Invalid or already-used verification token")
     now_utc = datetime.now(timezone.utc)
 
     # Check expiry

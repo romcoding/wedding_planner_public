@@ -64,7 +64,7 @@ export default function WeddingManagement() {
         <p className="text-gray-600 mt-1">Where your guests, budget and date stand today</p>
         <Link to="/admin/setup" className="mt-4 inline-flex items-center gap-2 bg-gray-900 text-white px-4 py-2 rounded-lg text-sm">
           <Wand2 className="w-4 h-4" />
-          Run quick setup wizard
+          Start with a first plan
         </Link>
       </div>
 
@@ -88,7 +88,7 @@ export default function WeddingManagement() {
             !isLoading && (
               <p className="text-gray-600 mt-1">
                 No date set yet.{' '}
-                <Link to="/admin/setup" className="text-blue-600 underline">Set your wedding date</Link>
+                <Link to="/admin/settings" className="text-blue-600 underline">Set your wedding date</Link>
               </p>
             )
           )}
